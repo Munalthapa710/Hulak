@@ -1,3 +1,4 @@
+import { getVercelOidcToken } from "@vercel/oidc";
 import { session, read, write, check, hash, endpoint } from "../lib/storage.js";
 const model = "nvidia/nemotron-3.5-lightning-free";
 const base = "https://ai-gateway.vercel.sh/v1";
@@ -5,7 +6,10 @@ export default endpoint(async (req, res) => {
   check(req.method === "POST", 405, "POST required");
   const user = await session(req);
   check(user, 401, "Sign in to use the AI assistant.");
-  const key = process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+  const key =
+    process.env.AI_GATEWAY_API_KEY ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    (await getVercelOidcToken().catch(() => null));
   check(key, 503, "AI Gateway credentials are missing.");
   const { prompt, method, status, time, format } = req.body || {};
   check(
@@ -75,6 +79,14 @@ export default endpoint(async (req, res) => {
       ],
     }),
   });
+  if (response.status === 403) {
+    const detail = await response.json().catch(() => ({}));
+    check(
+      detail.error?.type !== "customer_verification_required",
+      503,
+      "Cloud AI needs Vercel account verification. Choose Local suggestions or Browser AI.",
+    );
+  }
   check(
     response.ok,
     502,
