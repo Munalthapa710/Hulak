@@ -42,7 +42,7 @@ try {
   a.setDefaultTimeout(12000);
   a.on("pageerror", (e) => console.log(e.message));
   await a.goto(base);
-  await a.getByText("200 OK").waitFor();
+  await a.locator(".badge").filter({hasText:/^200/}).waitFor();
   await a.getByText("Create user", { exact: false }).first().click();
   await a.getByText("Send", { exact: true }).click();
   await a.getByText(/201/).first().waitFor();
