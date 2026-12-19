@@ -46,7 +46,7 @@ export function Scripts({ r, change, view }) {
               !confirm(
                 "Allow this script once on the next send within five minutes? It can read current variables" +
                   (phase === "post" ? " and the response" : "") +
-                  " and change variable values. Only run code you trust.",
+                  " and change session variables, outgoing headers or the order of a run. Only run code you trust.",
               )
             )
               return;
@@ -69,10 +69,13 @@ export function Scripts({ r, change, view }) {
         onChange={(e) => edit(e.target.value)}
       />
       <p>
-        Review before enabling. Saved scripts are visible to teammates. Use
-        pm.variables.get/set, pm.response.json(), pm.test and pm.expect. Runner
-        scripts can read pm.iterationData.get("id") and pm.info.iteration. Each
-        approval covers one send only. Network access is blocked. Limit 1.5
+        Review before enabling. Saved scripts are visible to teammates. Use Chai
+        assertions, JSON Schema, pm.test, pm.iterationData and pm.info. Use
+        pm.variables for the current run and pm.environment,
+        pm.collectionVariables or pm.globals for private session changes.
+        Pre-request scripts can edit headers or skip a send.
+        pm.execution.setNextRequest selects a later request or null. Approval
+        covers one execution. No networking or remote packages. Limit 1.5
         seconds.
       </p>
     </div>

@@ -2,6 +2,20 @@ import React, { useState, useEffect } from "react";
 import { UserRound, Mail, ArrowRight, Users } from "lucide-react";
 const [, id, secret] = location.hash.split("/");
 const inviting = location.hash.startsWith("#invite/");
+let ssoEnabled = false;
+const ssoReturn = "relay-sso-return";
+const outcome = new URLSearchParams(location.search).get("sso");
+const signInMessages = new Map([
+  [
+    "failed",
+    "Single sign-on failed. Check your provider, verified email and session, then try again.",
+  ],
+  [
+    "link",
+    "That email already has a Relay account. Log in with your password, then select Link single sign-on in Account.",
+  ],
+  ["linked", "Single sign-on linked to your Relay account."],
+]);
 export async function request(path, body) {
   const result = await fetch(
     path,
@@ -22,6 +36,33 @@ export function Account({ user, dialog = false }) {
     [busy, B] = useState(false),
     [error, E] = useState("");
   const register = mode === "register";
+  async function signIn() {
+    if (
+      user &&
+      !confirm(
+        "Link your current account to a verified provider identity with the same email address?",
+      )
+    )
+      return;
+    B(true);
+    E("");
+    try {
+      const { url } = await request("/api/sso", {
+        action: user ? "link" : "login",
+      });
+      sessionStorage.removeItem(ssoReturn);
+      if (
+        /^#(?:team\/[a-f0-9]{64}|invite\/[a-f0-9]{64}\/[a-f0-9]{64})$/.test(
+          location.hash,
+        )
+      )
+        sessionStorage.setItem(ssoReturn, location.hash);
+      location.assign(url);
+    } catch (e) {
+      E(e.message);
+      B(false);
+    }
+  }
   async function submit(e) {
     e.preventDefault();
     B(true);
@@ -128,6 +169,15 @@ export function Account({ user, dialog = false }) {
           </form>
         </>
       )}
+      {ssoEnabled &&
+        (user?.ssoLinked ? (
+          <small>Single sign-on linked</small>
+        ) : (
+          <button className="outline" disabled={busy} onClick={signIn}>
+            <UserRound />
+            {user ? "Link single sign-on" : "Continue with SSO"}
+          </button>
+        ))}
       {error && <p role="alert">{error}</p>}
       {!dialog && <a href="/">Back to workspace</a>}
     </div>
@@ -188,12 +238,48 @@ export function Invite() {
 }
 export function Session({ App }) {
   const [user, U] = useState(undefined);
+  const [message, show] = useState(signInMessages.get(outcome));
   useEffect(() => {
+    if (outcome) {
+      let target = "";
+      try {
+        target = sessionStorage.getItem(ssoReturn) || "";
+        sessionStorage.removeItem(ssoReturn);
+      } catch {}
+      if (
+        /^#(?:team\/[a-f0-9]{64}|invite\/[a-f0-9]{64}\/[a-f0-9]{64})$/.test(
+          target,
+        )
+      ) {
+        // Keep provider feedback visible after restoring an invitation or workspace.
+        const query = message
+          ? "?sso=" + encodeURIComponent(outcome) + "&returned=1"
+          : "";
+        location.replace("/" + query + target);
+        return;
+      }
+      window.history.replaceState(null, "", "/" + location.hash);
+    }
     request("/api/auth")
-      .then((d) => U(d.user))
+      .then((d) => {
+        ssoEnabled = d.sso === true;
+        U(d.user);
+      })
       .catch(() => U(null));
   }, []);
   if (user === undefined) return <center>Opening Relay…</center>;
+  if (message)
+    return (
+      <div className="overlay">
+        <div className="dialog" role="dialog">
+          <strong>Single sign-on</strong>
+          <p role="status">{message}</p>
+          <button className="primary" onClick={() => show("")}>
+            Continue
+          </button>
+        </div>
+      </div>
+    );
   if (inviting || (location.hash.startsWith("#team/") && !secret && !user))
     return (
       <div className="overlay">

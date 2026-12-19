@@ -1,4 +1,89 @@
 import { captureValue } from "./assertions.js";
+import { values, scopes } from "./variables.js";
+import { parse } from "./core.js";
+
+export function scriptContext(rows, group, env, extra = {}, iteration = {}) {
+  const scoped = Object.fromEntries(
+    scopes.map((name) => [
+      name,
+      values(
+        rows.filter((v) => v.scope === name),
+        group,
+        env,
+      ),
+    ]),
+  );
+  const state = iteration.runState;
+  const target = { Global: "", Collection: group, Environment: env };
+  const changes = [];
+  function save(prev) {
+    const list = prev.filter(
+      (v) =>
+        !changes.some(
+          (x) =>
+            v.key === x.key && v.scope === x.scope && v.target === x.target,
+        ),
+    );
+    return list.concat(changes.filter((x) => x.value !== null));
+  }
+  for (const c of state?.changes || [])
+    if (c.target === target[c.scope]) {
+      if (c.value === null) delete scoped[c.scope][c.key];
+      else scoped[c.scope][c.key] = c.value;
+    }
+  return {
+    ...iteration,
+    scopes: scoped,
+    extra,
+    local: { ...state?.local },
+    target,
+    changes,
+    save,
+  };
+}
+export function applyScriptChanges(ctx, result) {
+  for (const name of scopes) {
+    for (const [key, value] of Object.entries(result.changes?.[name] || {})) {
+      if (value === null) delete ctx.scopes[name][key];
+      else ctx.scopes[name][key] = value;
+      const change = {
+        key,
+        value,
+        scope: name,
+        target: ctx.target[name],
+        private: true,
+        enabled: true,
+        shared: false,
+      };
+      for (const list of [ctx.changes, ctx.runState?.changes].filter(Boolean)) {
+        const previous = list.findIndex(
+          (c) =>
+            c.key === key && c.scope === name && c.target === change.target,
+        );
+        if (previous >= 0) list.splice(previous, 1);
+        list.push(change);
+      }
+    }
+  }
+  for (const [key, value] of Object.entries(result.variables || {})) {
+    if (value === null) delete ctx.local[key];
+    else
+      Object.defineProperty(ctx.local, key, {
+        value,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+  }
+  if (ctx.runState) ctx.runState.local = { ...ctx.local };
+  return {
+    ...ctx.scopes.Global,
+    ...ctx.scopes.Collection,
+    ...ctx.scopes.Environment,
+    ...ctx.extra,
+    ...ctx.local,
+  };
+}
 const permissions = new WeakMap();
 const blank = () => ({ variables: {}, tests: [], logs: [] });
 export const field = (phase) => (phase === "pre" ? "preScript" : "postScript");
@@ -20,11 +105,32 @@ export function armScript(r, phase, allow) {
 export async function runArmedScript(r, phase, context) {
   if (!isArmed(r, phase)) return blank();
   armScript(r, phase, false);
-  return runScript(sourceFor(r, phase), {
-    ...context,
-    request: { method: r.method, name: r.name, id: r.id },
+  const { save, runState, target, changes, request = r, ...safe } = context;
+  const original = parse(request.headers || "");
+  const result = await runScript(sourceFor(r, phase), {
+    ...safe,
+    request: {
+      method: request.method,
+      name: request.name,
+      id: request.id,
+      url: request.url,
+      headers: original,
+      body: { mode: request.bodyMode || "raw", raw: request.body || "" },
+    },
     eventName: phase === "pre" ? "prerequest" : "test",
   });
+  if (phase === "pre" && result.headers) {
+    const headers = result.headers
+      .map((h) => h.key + ": " + h.value)
+      .join("\n");
+    if (headers.length > 65536) throw Error("Script headers exceed 64 KB.");
+    const vaultRefs = (text) =>
+      JSON.stringify(text.match(/\{\{\s*vault:[^{}]+\}\}/g) || []);
+    if (vaultRefs(headers) !== vaultRefs(request.headers || ""))
+      throw Error("Scripts cannot change vault references.");
+    result.request = { ...request, headers };
+  }
+  return result;
 }
 function output(data) {
   if (data?.error) throw Error(String(data.error).slice(0, 300));
@@ -34,21 +140,48 @@ function output(data) {
     !Array.isArray(data.logs)
   )
     throw Error("Invalid script output");
-  const variables = Object.entries(data.variables);
+  const changes = Object.fromEntries(
+    scopes.map((name) => [name, data.changes?.[name] || {}]),
+  );
+  const variables = [data.variables, ...Object.values(changes)].flatMap((obj) =>
+    Object.entries(obj),
+  );
   if (
     variables.length > 50 ||
     variables.some(
       ([k, v]) =>
         !/^[-a-zA-Z0-9_.]{1,100}$/.test(k) ||
-        typeof v !== "string" ||
-        v.length > 8192,
+        (v !== null && (typeof v !== "string" || v.length > 8192)),
     )
   )
     throw Error("Invalid variable name or size");
+  if (
+    data.next != null &&
+    (typeof data.next !== "string" || data.next.length > 300)
+  )
+    throw Error("Invalid next request");
+  if (
+    data.headers &&
+    (!Array.isArray(data.headers) ||
+      data.headers.length > 200 ||
+      data.headers.some(
+        (h) =>
+          typeof h.key !== "string" ||
+          !/^[\w-]+$/.test(h.key) ||
+          typeof h.value !== "string" ||
+          /[\r\n]/.test(h.value),
+      ))
+  )
+    throw Error("Invalid script headers");
   return {
-    variables: Object.fromEntries(variables),
+    variables: { ...data.variables },
+    changes,
+    headers: data.headers,
+    next: data.next,
+    skip: data.skip === true,
     tests: data.tests.slice(0, 50).map((t) => ({
       pass: t.pass === true,
+      skipped: t.skipped === true,
       name: String(t.name).slice(0, 128),
       error: String(t.error || "").slice(0, 256),
     })),
@@ -60,6 +193,8 @@ export async function runScript(source, context = {}) {
   if (typeof document === "undefined")
     throw Error("Scripts run only in a browser");
   if (source.length > 20000) throw Error("Script exceeds 20,000 characters");
+  const { default: libraries } =
+    await import("./sandbox-libs.generated.txt?raw");
   const iframe = document.createElement("iframe");
   iframe.hidden = true;
   iframe.sandbox = "allow-scripts";
@@ -76,9 +211,11 @@ export async function runScript(source, context = {}) {
       channel.port1.onmessage = (e) => resolve(e.data);
       iframe.onload = () => {
         try {
-          iframe.contentWindow.postMessage({ source, context }, "*", [
-            channel.port2,
-          ]);
+          iframe.contentWindow.postMessage(
+            { source, context, libraries },
+            "*",
+            [channel.port2],
+          );
         } catch {
           reject(Error("Unable to start script"));
         }

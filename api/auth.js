@@ -18,7 +18,8 @@ const derive = (password, salt) =>
     p: 3,
     maxmem: 67108864,
   });
-const info = (u) => (u ? { email: u.email, teams: u.teams } : null);
+const info = (u) =>
+  u ? { email: u.email, teams: u.teams, ssoLinked: !!u.oidc } : null;
 const cookie = (res, value, age) =>
   res.setHeader(
     "Set-Cookie",
@@ -28,8 +29,14 @@ const cookie = (res, value, age) =>
       age,
   );
 export default endpoint(async (req, res) => {
-  if (req.method === "GET")
-    return res.json({ user: info((await session(req))?.data) });
+  if (req.method === "GET") {
+    let sso = false;
+    if (process.env.RELAY_OIDC_ISSUER) {
+      const config = (await import("../lib/sso.js")).settings();
+      sso = !!config && new URL(config.origin).host === req.headers.host;
+    }
+    return res.json({ user: info((await session(req))?.data), sso });
+  }
   check(req.method === "POST", 405, "POST required");
   const { action, password } = req.body || {};
   if (action === "logout") {
@@ -58,7 +65,7 @@ export default endpoint(async (req, res) => {
     check(!existing, 409, "Email already registered. Log in instead.");
   else
     check(
-      existing &&
+      existing?.data.password &&
         timingSafeEqual(derived, Buffer.from(existing.data.password, "hex")),
       401,
       "Invalid email or password.",

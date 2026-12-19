@@ -24,4 +24,5 @@ jobs:
       - run: npm ci
       - run: npm run verify
       - run: node --experimental-test-module-mocks browser.test.mjs
+      - run: node native-browser.mjs
 

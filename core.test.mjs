@@ -1,6 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { make, build, toPostman, fromPostman, parse } from "./core.js";
+test("collection, folder and request scripts import in order, remain unarmed and round-trip", async () => {
+  const event = (exec, listen = "prerequest") => ({ listen, script: { exec } });
+  const [r] = fromPostman({
+    info: { name: "Test" },
+    event: [event(["outer()"])],
+    item: [
+      {
+        name: "Folder",
+        event: [event("folder()")],
+        item: [
+          {
+            name: "Call",
+            request: { method: "GET", url: "https://example.org" },
+            event: [
+              event(["inner()"]),
+              event("test()", "test"),
+              { ...event("skip()"), disabled: true },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(r.preScript, "outer()\n;\nfolder()\n;\ninner()");
+  assert.equal(r.postScript, "test()");
+  assert.equal((await import("./scripting.js")).isArmed(r, "pre"), false);
+  const [copy] = fromPostman(toPostman([r]));
+  assert.equal(copy.preScript, r.preScript);
+  assert.equal(copy.postScript, r.postScript);
+});
 test("variable expansion, JSON and session authorization", () => {
   const r = make("New", "API", "POST", "{{host}}/users", '{"name":"{{name}}"}');
   const [url, o] = build(

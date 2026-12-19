@@ -20,7 +20,13 @@ import { Wrench } from "lucide-react";
 import { DesktopTool } from "./DesktopTool.jsx";
 import { agentFetch } from "./desktop.js";
 import { Scripts } from "./Scripts.jsx";
-import { runArmedScript } from "./scripting.js";
+import {
+  runArmedScript,
+  scriptContext,
+  applyScriptChanges,
+} from "./scripting.js";
+import { CloudRuns } from "./CloudRuns.jsx";
+import { Newman } from "./Newman.jsx";
 import { Flows } from "./Flows.jsx";
 import { OAuthTool } from "./AdvancedAuth.jsx";
 import { SocketTool } from "./SocketTool.jsx";
@@ -419,15 +425,23 @@ function App({ user }) {
       settings.timeout * 1000,
     );
     try {
-      const baseVars = { ...values(rows, i.group, env), ...extraVars };
-      const pre = await runArmedScript(i, "pre", {
-        ...iteration,
-        variables: baseVars,
-      });
-      const scriptVars = { ...baseVars, ...pre.variables };
+      const ctx = scriptContext(rows, i.group, env, extraVars, iteration);
+      const pre = await runArmedScript(i, "pre", ctx);
+      const outgoing = pre.request || i;
+      const scriptVars = applyScriptChanges(ctx, pre);
+      if (pre.skip) {
+        if (ctx.changes.length) personal((prev) => ctx.save(prev));
+        R((prev) => ({ ...prev, [i.id]: { error: "Skipped by script" } }));
+        return {
+          skipped: true,
+          pass: true,
+          next: pre.next,
+          summary: "Skipped by script",
+        };
+      }
       const [url, opts, usesVault, redact] = buildVaultRequest(
         vault,
-        i,
+        outgoing,
         scriptVars,
         auth[i.id],
         collectionAuth[i.group],
@@ -438,7 +452,7 @@ function App({ user }) {
         (agent ||
           hasAuthorization(auth[i.id], collectionAuth[i.group]) ||
           Object.keys(files[i.id] || {}).length ||
-          JSON.stringify(i).includes("{{")) &&
+          JSON.stringify(outgoing).includes("{{")) &&
         !confirm("Send private values to " + new URL(url).origin + "?")
       )
         return;
@@ -481,9 +495,10 @@ function App({ user }) {
         headers: safeHeaders,
       });
       const after = await runArmedScript(i, "post", {
-        ...iteration,
-        variables: scriptVars,
+        ...ctx,
+        request: outgoing,
         response: {
+          statusText: res.statusText,
           status: res.status,
           time,
           raw,
@@ -497,33 +512,16 @@ function App({ user }) {
         outcome.summary,
         ...checks.map(
           (x) =>
-            (x.pass ? "PASS " : "FAIL ") +
+            (x.skipped ? "SKIP " : x.pass ? "PASS " : "FAIL ") +
             x.name +
             (x.error ? " · " + x.error : ""),
         ),
         ...logs.map((x) => "Log · " + x),
       ].join("\n");
-      if (Object.keys(after.variables).length) {
-        personal((prev) => [
-          ...prev.filter(
-            (v) =>
-              !(
-                v.scope === "Environment" &&
-                v.target === env &&
-                Object.hasOwn(after.variables, v.key)
-              ),
-          ),
-          ...Object.entries(after.variables).map(([key, value]) => ({
-            key,
-            value,
-            scope: "Environment",
-            target: env,
-            enabled: true,
-            private: true,
-            shared: false,
-          })),
-        ]);
-        toast("Script values saved for this session");
+      applyScriptChanges(ctx, after);
+      if (ctx.changes.length) {
+        personal((prev) => ctx.save(prev));
+        toast("Script values updated for this session");
       }
       R((prev) => ({
         ...prev,
@@ -548,6 +546,7 @@ function App({ user }) {
       );
       return {
         pass: outcome.pass,
+        next: after.next === undefined ? pre.next : after.next,
         time,
         failedTests: outcome.summary
           .split("\n")
@@ -584,6 +583,13 @@ function App({ user }) {
     );
   }
   function download() {
+    if (
+      items.some((r) => r.preScript || r.postScript) &&
+      !confirm(
+        "Export includes script source. Check it for secrets before sharing. Other clients may execute these scripts automatically. Continue?",
+      )
+    )
+      return;
     try {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
@@ -1291,6 +1297,10 @@ function App({ user }) {
                   </button>
                 </>
               )
+            ) : modal === "Newman" ? (
+              <Newman {...{ copy, download }} />
+            ) : modal === "Cloud runs" ? (
+              <CloudRuns user={user} login={() => M("Account")} />
             ) : modal === "Performance" ? (
               <Performance r={r} />
             ) : modal === "Scheduled checks" ? (
@@ -1328,7 +1338,7 @@ function App({ user }) {
               </React.Suspense>
             ) : modal === "gRPC-Web" ? (
               <React.Suspense fallback={<p>Loading protocol editor…</p>}>
-                <RpcStudio />
+                <RpcStudio agent={agent} />
               </React.Suspense>
             ) : ["MQTT", "SSE", "Socket.IO"].includes(modal) ? (
               <Channels kind={modal} />

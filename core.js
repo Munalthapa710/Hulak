@@ -67,10 +67,11 @@ export function build(r, vars, auth, collectionAuth, files) {
 }
 export function fromPostman(data) {
   const items = [];
-  function walk(list, group) {
+  function walk(list, group, parents = []) {
     for (const i of list) {
+      const events = [...parents, ...(Array.isArray(i.event) ? i.event : [])];
       if (i.item) {
-        walk(i.item, group + " / " + i.name);
+        walk(i.item, group + " / " + i.name, events);
         continue;
       }
       const q = i.request;
@@ -83,6 +84,24 @@ export function fromPostman(data) {
         String(q.body?.raw ?? ""),
       );
       Object.assign(r, importBody(q.body));
+      for (const [listen, key] of [
+        ["prerequest", "preScript"],
+        ["test", "postScript"],
+      ]) {
+        const source = events
+          .filter(
+            (e) => e?.listen === listen && !e.disabled && !e.script?.disabled,
+          )
+          .map((e) => e.script?.exec)
+          .map((v) =>
+            Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : "",
+          )
+          .filter(Boolean)
+          .join("\n;\n");
+        if (source.length > 20000)
+          throw Error("Combined script exceeds 20,000 characters.");
+        if (source) r[key] = source;
+      }
       r.note = typeof q.description === "string" ? q.description : "";
       r.headers = (q.header || [])
         .filter((h) => !h.disabled && !sensitive(h.key))
@@ -91,7 +110,11 @@ export function fromPostman(data) {
       items.push(r);
     }
   }
-  walk(data.item, String(data.info.name));
+  walk(
+    data.item,
+    String(data.info.name),
+    Array.isArray(data.event) ? data.event : [],
+  );
   if (!items.length) throw Error("No supported requests");
   return items;
 }
@@ -110,6 +133,15 @@ export function toPostman(items) {
         .filter((r) => r.group === name)
         .map((r) => ({
           name: r.name,
+          event: [
+            ["prerequest", r.preScript],
+            ["test", r.postScript],
+          ]
+            .filter(([, v]) => typeof v === "string" && v.trim())
+            .map(([listen, v]) => ({
+              listen,
+              script: { type: "text/javascript", exec: v.split("\n") },
+            })),
           request: {
             method: r.method,
             url: r.url,

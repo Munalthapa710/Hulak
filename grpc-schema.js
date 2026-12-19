@@ -23,7 +23,6 @@ export function parseSchema(source) {
     }
     if (node instanceof pb.Service)
       for (const method of node.methodsArray) {
-        if (method.requestStream) continue;
         const input = method.resolvedRequestType,
           output = method.resolvedResponseType;
         if (!(input instanceof pb.Type && output instanceof pb.Type))
@@ -31,6 +30,7 @@ export function parseSchema(source) {
         methods.push({
           path: "/" + node.fullName.slice(1) + "/" + method.name,
           streaming: !!method.responseStream,
+          clientStreaming: !!method.requestStream,
           fields: input.fieldsArray
             .map((f) => f.name + " · " + f.type + (f.repeated ? "[]" : ""))
             .join(", "),
@@ -54,7 +54,7 @@ export function parseSchema(source) {
   }
   visit(root);
   if (!methods.length)
-    throw Error("Define a service with unary or server-streaming methods.");
+    throw Error("Define a service with at least one RPC method.");
   return methods;
 }
 function kind(f) {

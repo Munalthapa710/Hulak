@@ -1,11 +1,16 @@
 {
   "dependencies": {
+    "@cfworker/json-schema": "^4.1.9",
     "@vercel/blob": "^3.0.0",
     "@vercel/oidc": "^6.0.5",
+    "chai": "^6.3.0",
+    "esbuild": "^0.28.2",
     "graphql": "^17.1.0",
+    "jose": "^6.3.1",
     "lucide-react": "^1.94.0",
     "mqtt": "^5.18.0",
     "nodemailer": "^10.6.7",
+    "openid-client": "^6.9.1",
     "protobufjs": "^8.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -15,9 +20,9 @@
   },
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "test": "node --experimental-test-module-mocks --test core.test.mjs team.test.mjs variables.test.mjs authorization.test.mjs body.test.mjs assertions.test.mjs openapi.test.mjs curl-import.test.mjs advanced-auth.test.mjs desktop.test.mjs scripting.test.mjs workbench.test.mjs channels.test.mjs code-samples.test.mjs datasets.test.mjs grpc-web.test.mjs spec-studio.test.mjs vault.test.mjs graph-schema.test.mjs governance.test.mjs reviews.test.mjs performance-run.test.mjs schedule.test.mjs",
-    "dev": "vite",
+    "build": "node build-sandbox.mjs && vite build",
+    "test": "node build-sandbox.mjs && node --experimental-test-module-mocks --test core.test.mjs team.test.mjs variables.test.mjs authorization.test.mjs body.test.mjs assertions.test.mjs openapi.test.mjs curl-import.test.mjs advanced-auth.test.mjs desktop.test.mjs scripting.test.mjs workbench.test.mjs channels.test.mjs code-samples.test.mjs datasets.test.mjs grpc-web.test.mjs spec-studio.test.mjs vault.test.mjs graph-schema.test.mjs governance.test.mjs reviews.test.mjs performance-run.test.mjs schedule.test.mjs native.test.mjs sso.test.mjs cloud.test.mjs",
+    "dev": "node build-sandbox.mjs && vite",
     "verify": "npm test && npm run lint:api -- demo.openapi.yaml && npm run build",
     "lint:api": "node lint-openapi.mjs"
   },

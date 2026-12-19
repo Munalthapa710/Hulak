@@ -25,8 +25,45 @@ async function invoke(agent, operation, data, signal) {
       "Cannot reach Relay Desktop Agent. Start it and allow local network access for Relay.",
     );
   }
+  if (operation === "grpc" && res.ok) return res;
   const response = await res.json();
   if (!res.ok) throw Error(response.error || "Desktop agent failed.");
+  return response;
+}
+export async function agentRpc(
+  agent,
+  url,
+  headers,
+  format,
+  bytes,
+  signal,
+  onReady,
+) {
+  if (!agent) throw Error("Pair the latest Desktop Agent first.");
+  if (!agent.targets.includes(url.origin))
+    throw Error("Restart the agent with " + url.origin + " and pair again.");
+  const id = crypto.randomUUID();
+  const response = await invoke(
+    agent,
+    "grpc",
+    {
+      id,
+      url: url.href,
+      headers: [...headers],
+      format,
+      body: encode(bytes),
+      clientStream: !!onReady,
+    },
+    signal,
+  );
+  onReady?.((next) =>
+    invoke(
+      agent,
+      "grpc-write",
+      { id, body: next === null ? null : encode(next), end: next === null },
+      signal,
+    ),
+  );
   return response;
 }
 export async function pairAgent(code, signal) {

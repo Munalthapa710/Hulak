@@ -1,5 +1,6 @@
 {
   "framework": "vite",
+  "crons": [{ "path": "/api/cron", "schedule": "0 3 * * *" }],
   "headers": [
     {
       "source": "/((?!relay-sandbox[.]html$).*)",
@@ -30,6 +31,8 @@
   ],
   "buildCommand": "npm run verify",
   "functions": {
+    "api/cloud.js": { "maxDuration": 60 },
+    "api/cron.js": { "maxDuration": 60 },
     "api/team.js": {
       "maxDuration": 60
     },

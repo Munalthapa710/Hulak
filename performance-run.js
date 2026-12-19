@@ -59,7 +59,7 @@ function pause(ms, signal) {
   });
 }
 
-async function probe(url, signal) {
+export async function probe(url, signal) {
   const response = await fetch(url, {
     method: "GET",
     credentials: "omit",

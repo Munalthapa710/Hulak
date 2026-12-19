@@ -1,3 +1,4 @@
+import { agentRpc } from "./desktop.js";
 // gRPC-Web, per grpc/grpc doc/PROTOCOL-WEB.md. The protocol body is a
 // sequence of flag + uint32 big-endian length + message/trailer payload.
 const encoder = new TextEncoder();
@@ -225,6 +226,21 @@ function metadataHeaders(text) {
   return headers;
 }
 
+function encodeMessage(payload, format, codec) {
+  if (payload.length > 2 * maxRequest) throw Error("Request exceeds 1 MB.");
+  let bytes;
+  if (codec) bytes = codec.encode(payload);
+  else if (format === "json") {
+    try {
+      JSON.parse(payload);
+    } catch {
+      throw Error("Enter valid JSON.");
+    }
+    bytes = encoder.encode(payload);
+  } else bytes = decode64(payload);
+  if (bytes.length > maxRequest) throw Error("Request exceeds 1 MB.");
+  return bytes;
+}
 export async function sendGrpc(
   {
     endpoint,
@@ -235,6 +251,9 @@ export async function sendGrpc(
     streaming = false,
     onMessage,
     codec,
+    native = false,
+    agent,
+    onReady,
   },
   signal,
 ) {
@@ -257,20 +276,30 @@ export async function sendGrpc(
     );
   if (!["json", "proto"].includes(format))
     throw Error("Unsupported message format.");
-  if (payload.length > 2 * maxRequest) throw Error("Request exceeds 1 MB.");
-  let bytes;
-  if (codec) bytes = codec.encode(payload);
-  else if (format === "json") {
-    try {
-      JSON.parse(payload);
-    } catch {
-      throw Error("Enter valid JSON.");
-    }
-    bytes = encoder.encode(payload);
-  } else bytes = decode64(payload);
-  if (bytes.length > maxRequest) throw Error("Request exceeds 1 MB.");
-  const framed = frame(bytes);
+  const bytes = encodeMessage(payload, format, codec);
   const headers = metadataHeaders(metadata);
+  if (native) {
+    const response = await agentRpc(
+      agent,
+      url,
+      headers,
+      format,
+      bytes,
+      signal,
+      onReady
+        ? (write) =>
+            onReady((value) =>
+              write(
+                value === null ? null : encodeMessage(value, format, codec),
+              ),
+            )
+        : null,
+    );
+    return readFrames(response, format, false, { streaming, onMessage, codec });
+  }
+  if (codec?.clientStreaming || onReady)
+    throw Error("Select native gRPC for client streaming.");
+  const framed = frame(bytes);
   const type =
     "application/grpc-web" + (textMode ? "-text" : "") + "+" + format;
   headers.set("Content-Type", type);

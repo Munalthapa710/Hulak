@@ -57,263 +57,23 @@
         }
       }
       self.onmessage = async ({ data }) => {
-        const variables = Object.create(null),
-          tests = [],
-          logs = [];
-        const vars = {
-          get: (key) =>
-            Object.hasOwn(variables, key)
-              ? variables[key]
-              : Object.hasOwn(data.variables || {}, key)
-                ? data.variables[key]
-                : undefined,
-          set: (key, value) => {
-            if (typeof key !== "string" || !/^[-a-zA-Z0-9_.]{1,100}$/.test(key))
-              throw Error("Invalid variable name");
-            variables[key] =
-              typeof value === "string" ? value : JSON.stringify(value);
-          },
-        };
-        vars.has = (key) => vars.get(key) !== undefined;
-        vars.toObject = () => ({ ...data.variables, ...variables });
-        vars.replaceIn = (value) =>
-          String(value).replace(
-            /\{\{\s*([-a-zA-Z0-9_.]+)\s*\}\}/g,
-            (original, key) => vars.get(key) ?? original,
-          );
-        const row = data.iterationData || {};
-        const r = data.response;
-        const check = (pass, msg) => {
-          if (!pass) throw Error(msg);
-        };
-        const deepEqual = (x, y) => {
-          if (x === y) return true;
-          if (
-            !x ||
-            !y ||
-            typeof x !== "object" ||
-            typeof y !== "object" ||
-            Array.isArray(x) !== Array.isArray(y)
-          )
-            return false;
-          const keys = Object.keys(x);
-          return (
-            keys.length === Object.keys(y).length &&
-            keys.every((k) => Object.hasOwn(y, k) && deepEqual(x[k], y[k]))
-          );
-        };
-        function expect(value, label, neg = false, deep = false) {
-          function verify(pass, message, next = value) {
-            check(
-              neg ? !pass : pass,
-              (label ? String(label) + ": " : "") +
-                (neg ? "Negated assertion matched" : message),
-            );
-            return expect(next, label);
-          }
-          const same = deep ? deepEqual : (a, b) => a === b;
-          const a = {
-            get not() {
-              return expect(value, label, !neg, deep);
-            },
-            get deep() {
-              return expect(value, label, neg, true);
-            },
-            get true() {
-              return verify(value === true, "Expected true");
-            },
-            get false() {
-              return verify(value === false, "Expected false");
-            },
-            get null() {
-              return verify(value === null, "Expected null");
-            },
-            get undefined() {
-              return verify(value === undefined, "Expected undefined");
-            },
-            get exist() {
-              return verify(value != null, "Missing value");
-            },
-            get ok() {
-              return verify(!!value, "Expected a truthy value");
-            },
-            get empty() {
-              return verify(
-                typeof value === "string" || Array.isArray(value)
-                  ? !value.length
-                  : value != null &&
-                      typeof value === "object" &&
-                      !Object.keys(value).length,
-                "Expected empty value",
-              );
-            },
-            equal: (v) => verify(same(value, v), "Values differ"),
-            eql: (v) => verify(deepEqual(value, v), "Values differ"),
-            include: (v) =>
-              verify(
-                Array.isArray(value)
-                  ? value.some((x) => same(x, v))
-                  : typeof value === "string"
-                    ? value.includes(v)
-                    : !!value &&
-                      !!v &&
-                      typeof v === "object" &&
-                      Object.keys(v).every(
-                        (k) => Object.hasOwn(value, k) && same(value[k], v[k]),
-                      ),
-                "Missing value",
-              ),
-            below: (v) => verify(value < v, "Above threshold"),
-            above: (v) => verify(value > v, "Below threshold"),
-            least: (v) => verify(value >= v, "Below minimum"),
-            most: (v) => verify(value <= v, "Above maximum"),
-            within: (lo, hi) =>
-              verify(value >= lo && value <= hi, "Outside range"),
-            match: (re) => verify(re.test(value), "Pattern mismatch"),
-            oneOf: (values) =>
-              verify(
-                values.some((x) => same(x, value)),
-                "Unexpected value",
-              ),
-            lengthOf: (n) => verify(value?.length === n, "Unexpected length"),
-            a: (type) =>
-              verify(
-                (Array.isArray(value)
-                  ? "array"
-                  : value === null
-                    ? "null"
-                    : typeof value) === type.toLowerCase(),
-                "Unexpected type",
-              ),
-            property: (key, ...v) =>
-              verify(
-                value != null &&
-                  Object.hasOwn(value, key) &&
-                  (!v.length || same(value[key], v[0])),
-                "Missing or unexpected property",
-                value?.[key],
-              ),
-          };
-          a.to = a.be = a.have = a.and = a.that = a.is = a.at = a;
-          a.an = a.a;
-          a.equals = a.eq = a.equal;
-          a.contains = a.include;
-          return a;
-        }
-        const headers = {
-          get: (k) => {
-            const key = String(k).toLowerCase();
-            return Object.hasOwn(r?.headers || {}, key)
-              ? r.headers[key]
-              : undefined;
-          },
-          has: (k) => headers.get(k) !== undefined,
-          toObject: () => ({ ...r?.headers }),
-        };
-        const pm = {
-          info: Object.freeze({
-            eventName: data.eventName,
-            requestName: data.request?.name,
-            requestId: data.request?.id,
-            iteration: data.iteration ?? 0,
-            iterationCount: data.iterationCount ?? 1,
-          }),
-          request: Object.freeze({ ...data.request }),
-          iterationData: Object.freeze({
-            get: (key) => (Object.hasOwn(row, key) ? row[key] : undefined),
-            has: (key) => Object.hasOwn(row, key),
-            toObject: () => ({ ...row }),
-          }),
-          variables: vars,
-          environment: vars,
-          response: r
-            ? {
-                code: r.status,
-                responseTime: r.time,
-                text: () => r.raw,
-                json: () => JSON.parse(r.raw),
-                headers,
-                to: {
-                  be: {
-                    get ok() {
-                      check(r.status === 200, "Expected HTTP 200");
-                      return true;
-                    },
-                    get success() {
-                      check(
-                        r.status >= 200 && r.status < 300,
-                        "Expected successful response",
-                      );
-                      return true;
-                    },
-                    get clientError() {
-                      check(
-                        r.status >= 400 && r.status < 500,
-                        "Expected client error",
-                      );
-                      return true;
-                    },
-                    get serverError() {
-                      check(
-                        r.status >= 500 && r.status < 600,
-                        "Expected server error",
-                      );
-                      return true;
-                    },
-                  },
-                  have: {
-                    header: (name, ...expected) =>
-                      check(
-                        headers.has(name) &&
-                          (!expected.length ||
-                            headers.get(name) === expected[0]),
-                        "Missing or unexpected header",
-                      ),
-                    body: (...expected) =>
-                      check(
-                        expected.length ? r.raw === expected[0] : !!r.raw,
-                        "Missing or unexpected body",
-                      ),
-                    jsonBody: (...args) => {
-                      const obj = JSON.parse(r.raw);
-                      if (args.length) expect(obj).deep.property(...args);
-                    },
-                    status: (code) =>
-                      check(r.status === code, "Unexpected status"),
-                  },
-                },
-              }
-            : undefined,
-          test: (name, fn) => {
-            if (tests.length >= 50) throw Error("Maximum 50 tests");
-            try {
-              const result = fn();
-              if (result?.then) throw Error("Use synchronous test callbacks");
-              check(result !== false, "Failed");
-              tests.push({ name, pass: true });
-            } catch (e) {
-              tests.push({ name, pass: false, error: e.message });
-            }
-          },
-          expect: (value, label) => expect(value, label),
-        };
-        pm.test.index = () => tests.length;
-        const console = {
-          log: (...args) => {
-            if (logs.length < 50)
-              logs.push(
-                args
-                  .map((v) => String(v))
-                  .join(" ")
-                  .slice(0, 512),
-              );
-          },
-        };
         try {
-          await (async function (pm, console) {
-            SCRIPT_GOES_HERE;
-          })(pm, console);
-          reply({ variables, tests, logs });
+          const runtime = RelaySandbox.create(data);
+          const { pm, console } = runtime;
+          try {
+            await (async function (pm, console, require, postman) {
+              SCRIPT_GOES_HERE;
+            })(pm, console, pm.require, {
+              setNextRequest: pm.execution.setNextRequest,
+              setEnvironmentVariable: pm.environment.set,
+              getEnvironmentVariable: pm.environment.get,
+              setGlobalVariable: pm.globals.set,
+              getGlobalVariable: pm.globals.get,
+            });
+          } catch (e) {
+            if (e !== runtime.stop) throw e;
+          }
+          reply(await runtime.finish());
         } catch (e) {
           reply({ error: String(e?.message || e).slice(0, 300) });
         }
@@ -321,7 +81,8 @@
     }
     try {
       const source =
-        "(" +
+        event.data.libraries +
+        "\n(" +
         workerMain
           .toString()
           .replace("SCRIPT_GOES_HERE", () => event.data.source) +

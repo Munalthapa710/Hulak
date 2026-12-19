@@ -151,7 +151,9 @@ export function reportRows(results) {
     request: count(r.request),
     method: methods.has(r.method) ? r.method : "OTHER",
     status: statusCode(r.status),
-    outcome: ["PASS", "FAIL", "CANCELLED", "ERROR"].includes(r.outcome)
+    outcome: ["PASS", "FAIL", "SKIPPED", "CANCELLED", "ERROR"].includes(
+      r.outcome,
+    )
       ? r.outcome
       : "ERROR",
     durationMs: count(r.durationMs),
@@ -204,6 +206,7 @@ export async function executeRun({
     throw Error("Use 1 to " + MAX_CALLS + " requests per run.");
   if (!Number.isInteger(delay) || delay < 0 || delay > MAX_DELAY)
     throw Error("Delay must be 0 to 30000 ms.");
+  const runState = { changes: [], local: {} };
   for (let j = 0; j < rows.length; j++)
     for (let k = 0; k < requests.length; k++) {
       if (signal.aborted) return "Stopped";
@@ -220,6 +223,7 @@ export async function executeRun({
             iteration: j,
             iterationCount: rows.length,
             iterationData: { ...rows[j] },
+            runState,
           },
         );
       } catch {
@@ -228,11 +232,13 @@ export async function executeRun({
       const cancelled = signal.aborted || !result || result.cancelled;
       const outcome = cancelled
         ? "CANCELLED"
-        : result.pass
-          ? "PASS"
-          : statusCode(result.status)
-            ? "FAIL"
-            : "ERROR";
+        : result.skipped
+          ? "SKIPPED"
+          : result.pass
+            ? "PASS"
+            : statusCode(result.status)
+              ? "FAIL"
+              : "ERROR";
       onResult({
         id: req.id,
         name: req.name,
@@ -252,6 +258,22 @@ export async function executeRun({
         failedTests: outcome === "FAIL" ? count(result.failedTests) || 1 : 0,
       });
       if (cancelled || (stopOnFailure && !result.pass)) return "Stopped";
+      if (result.next === null) break;
+      if (result.next !== undefined) {
+        const byId = requests.findIndex((item) => item.id === result.next);
+        const names = requests.filter((item) => item.name === result.next);
+        const destination =
+          byId >= 0
+            ? byId
+            : names.length === 1
+              ? requests.indexOf(names[0])
+              : -1;
+        if (destination <= k)
+          throw Error(
+            "Choose a unique later request in this run. Backward jumps and repeats are disabled.",
+          );
+        k = destination - 1;
+      }
     }
   return "Complete";
 }

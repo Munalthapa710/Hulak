@@ -5,6 +5,8 @@ import demo from "./api/demo.js";
 import { auth, team, outbox } from "./fake.test.mjs";
 const { default: mocks } = await import("./api/mocks.js");
 const { default: mock } = await import("./api/mock.js");
+const { default: cloud } = await import("./api/cloud.js");
+process.env.CRON_SECRET = "local-only-test";
 const server = await preview({
   plugins: [
     {
@@ -30,6 +32,7 @@ const server = await preview({
             "/api/mock": mock,
             "/api/team": team,
             "/api/auth": auth,
+            "/api/cloud": cloud,
             "/api/demo": demo,
           }[u.pathname](req, res);
         });
@@ -131,6 +134,29 @@ try {
       .waitFor();
     await click(a, "Close");
   }
+  await tools("Newman");
+  await a
+    .getByLabel("Open Newman results")
+    .setInputFiles({
+      name: "report.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          run: {
+            executions: [
+              {
+                item: { name: "Example" },
+                response: { code: 200, responseTime: 42 },
+              },
+            ],
+            failures: [],
+            stats: { assertions: { total: 2 } },
+          },
+        }),
+      ),
+    });
+  await a.getByText(/2 assertions · 0 failures/).waitFor();
+  await click(a, "Close");
   await tools("GraphQL Studio");
   await a.locator(".graphPick").getByText("name", { exact: true }).click();
   await click(a, "Build operation");
@@ -138,15 +164,13 @@ try {
   await a.getByText(/Operation matches the schema/).waitFor();
   await click(a, "Close");
   await tools("gRPC-Web");
-  await a
-    .getByLabel(/Load a local .proto file/)
-    .setInputFiles({
-      name: "echo.proto",
-      mimeType: "text/plain",
-      buffer: Buffer.from(
-        'syntax="proto3";message Msg { string name=1; } service Echo{rpc Watch(Msg) returns(stream Msg);}',
-      ),
-    });
+  await a.getByLabel(/Load a local .proto file/).setInputFiles({
+    name: "echo.proto",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      'syntax="proto3";message Msg { string name=1; } service Echo{rpc Watch(Msg) returns(stream Msg);}',
+    ),
+  });
   await a.getByLabel(/RPC method/).waitFor();
   await click(a, "Close");
   await tools("Performance");
@@ -304,6 +328,16 @@ try {
   await click(a, "Log in / Register");
   await register(a, "owner@example.org");
   await a.getByLabel("Account", { exact: true }).waitFor();
+  await tools("Cloud runs");
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Schedule daily");
+  await a.getByText("Daily schedule saved.").waitFor();
+  await click(a, "Close");
+  await tools("Cloud runs");
+  await click(a, "Remove schedule");
+  await a.getByText("Daily schedule removed.").waitFor();
+  await click(a, "Close");
+  console.log("Cloud schedule create, reload and removal passed");
   await tools("Hosted mocks");
   await a.getByLabel("Mock name").fill("Health");
   await click(a, "Publish mock");

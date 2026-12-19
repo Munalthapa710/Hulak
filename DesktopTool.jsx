@@ -62,8 +62,9 @@ export function DesktopTool({ agent, setAgent }) {
       ) : (
         <>
           <p>
-            Use the local agent for APIs that block browser requests. It runs on
-            your computer, including when you use a shared workspace.
+            Use the local agent for native gRPC over HTTP/2 or APIs that block
+            browser requests. It runs on your computer, including when you use a
+            shared workspace.
           </p>
           <a href="/relay-agent.mjs" download="relay-agent.mjs">
             <Download />
@@ -75,6 +76,10 @@ export function DesktopTool({ agent, setAgent }) {
             credentials.
           </p>
           <pre>node relay-agent.mjs http://localhost:5000</pre>
+          <small>
+            For local gRPC, allow the exact server origin, for example
+            http://localhost:50051. Remote gRPC requires HTTPS.
+          </small>
           <p>
             Leave the terminal open. If prompted, allow local network access for
             Relay. Only pair on a trusted computer. Review each request before

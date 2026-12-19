@@ -171,3 +171,34 @@ test("safe reports contain only non-sensitive metadata and prevent spreadsheet f
     31,
   );
 });
+test("runner handles forward jumps, skipped requests and stopping one iteration without replay", async () => {
+  const opts = runOpts(),
+    calls = [],
+    reports = [];
+  const settings = {
+    ...opts,
+    requests: ["a", "b", "c"].map((id) => ({
+      id,
+      name: "step " + id,
+      method: "GET",
+    })),
+    onResult: (r) => reports.push(r),
+    send: async (req, vars, ctx) => {
+      calls.push(req.id);
+      return ctx.iteration === 1
+        ? { pass: true, next: null }
+        : {
+            pass: true,
+            skipped: req.id === "a",
+            next: req.id === "a" ? "step c" : undefined,
+          };
+    },
+  };
+  assert.equal(await executeRun(settings), "Complete");
+  assert.deepEqual(calls, ["a", "c", "a"]);
+  assert.equal(reports[0].outcome, "SKIPPED");
+  await assert.rejects(
+    executeRun({ ...settings, send: async () => ({ pass: true, next: "a" }) }),
+    /later request/,
+  );
+});
