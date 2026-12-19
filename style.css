@@ -625,3 +625,152 @@ center {
     min-height: 40px;
   }
 }
+.wide {
+  width: min(760px, 96vw);
+}
+.tools,
+.references,
+.runList label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tools {
+  padding: 8px 24px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tools button {
+  padding: 6px 8px;
+}
+.tools > button {
+  flex: none;
+}
+.references {
+  overflow: auto;
+  flex: 1;
+}
+.references button:first-child {
+  color: var(--accent);
+  background: #f1efff;
+}
+.references .found,
+.references .missing {
+  font:
+    12px Consolas,
+    monospace;
+  background: #eaf8f1;
+  color: #126144;
+}
+.references .missing {
+  background: #fff1e3;
+  color: #943a08;
+}
+.varOptions {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.wide select {
+  max-width: 220px;
+  padding: 7px;
+}
+.varTable,
+.runList {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: auto;
+  flex-shrink: 0;
+  max-height: 34vh;
+}
+.variableRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 38px minmax(120px, 1fr) minmax(165px, 1.6fr) 100px 40px;
+  min-width: 478px;
+  border-bottom: 1px solid var(--line);
+}
+.variableRow input,
+.variableRow span {
+  padding: 10px;
+  min-width: 0;
+}
+.variableRow input:not([type="checkbox"]) {
+  font:
+    13px Consolas,
+    monospace;
+}
+.variableRow select {
+  font-size: 12px;
+  padding: 6px 2px;
+}
+.variableRow.head {
+  background: #f7f8fa;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wide input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  justify-self: center;
+}
+.wide [role="alert"] {
+  color: #ac2336;
+}
+.wide p {
+  font-size: 13px;
+}
+.runList label,
+.runList button {
+  padding: 10px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+}
+.runList small {
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .tools {
+    padding-inline: 8px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .tools button {
+    padding: 7px 4px;
+  }
+  .wide {
+    padding: 14px;
+    gap: 10px;
+  }
+  .wide .switch button {
+    padding-inline: 4px;
+  }
+  .wide .primary {
+    padding: 10px;
+  }
+  .variableRow {
+    grid-template-columns: 30px 1fr 1fr 36px;
+    min-width: 0;
+  }
+  .variableRow select {
+    grid-row: 2;
+    grid-column: 2/4;
+    margin: 0 0 6px 7px;
+  }
+  .variableRow.head span:nth-child(4) {
+    display: none;
+  }
+  .varOptions label {
+    width: 100%;
+  }
+  .wide .row {
+    font-size: 12px;
+  }
+  .wide .row button {
+    font-size: 12px;
+  }
+}

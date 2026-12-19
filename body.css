@@ -1,0 +1,154 @@
+.request-toolbar,
+.request-upload {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.request-toolbar {
+  min-height: 52px;
+  padding: 7px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.request-toolbar > button {
+  margin-left: auto;
+  color: var(--accent);
+}
+.request-toolbar select {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: white;
+  font-weight: 600;
+}
+.request-fields {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.request-field {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 36px;
+  font-size: 13px;
+  min-height: 36px;
+}
+.request-field.encoded {
+  grid-template-columns: 34px minmax(0, 2fr) minmax(0, 3fr) 36px;
+}
+.request-field.multipart {
+  grid-template-columns: 34px minmax(0, 2fr) 74px minmax(0, 3fr) 36px;
+}
+.request-field + .request-field {
+  border-top: 1px solid var(--line);
+}
+.request-field.labels {
+  font-size: 12px;
+  background: #f7f8fb;
+  color: #586377;
+  font-weight: 600;
+  align-items: center;
+}
+.request-field > input:not([type="checkbox"]),
+.request-field > span,
+.request-field > select {
+  padding: 8px 10px;
+}
+.request-field > input:not([type="checkbox"]),
+.request-field > select {
+  border-right: 1px solid var(--line);
+}
+.request-field input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  place-self: center;
+}
+.request-field > button {
+  justify-content: center;
+  color: var(--muted);
+}
+.request-upload button {
+  min-width: 0;
+  font-size: 13px;
+  padding: 8px;
+  color: var(--accent);
+}
+.request-upload button:first-of-type {
+  flex: 1;
+}
+.request-upload button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.request-fields p {
+  padding: 12px;
+}
+.request-toolbar + p[role="alert"] {
+  font-size: 13px;
+  color: #b12432;
+  padding-bottom: 8px;
+}
+@media (max-width: 550px) {
+  .request-field.multipart {
+    grid-template-columns: 28px minmax(0, 1fr) 54px minmax(0, 1.6fr) 30px;
+  }
+  .request-field > input:not([type="checkbox"]),
+  .request-field > span,
+  .request-field > select,
+  .request-upload button {
+    padding: 6px 4px;
+  }
+  .request-toolbar,
+  .request-upload {
+    gap: 4px;
+  }
+  .request-field,
+  .request-upload button {
+    font-size: 12px;
+  }
+  .request-toolbar small {
+    white-space: normal;
+    max-width: 42%;
+  }
+}
+.graphql-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px 14px;
+}
+.graphql-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.graphql-fields textarea {
+  height: 110px;
+  color: #222c42;
+}
+.graphql-fields label:last-child {
+  grid-column: 1/-1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.graphql-fields input {
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: #222c42;
+  font-weight: 400;
+}
+@media (max-width: 600px) {
+  .graphql-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .graphql-fields textarea {
+    height: 92px;
+  }
+}

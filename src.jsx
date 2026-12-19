@@ -1,3 +1,19 @@
+import { Options } from "./Options.jsx";
+import { selectRows, dynamic } from "./variables.js";
+import { BodyEditor } from "./BodyEditor.jsx";
+import { AuthEditor } from "./AuthEditor.jsx";
+import { hasAuthorization } from "./authorization.js";
+import { Assertions, Capture } from "./Assertions.jsx";
+import { runAssertions } from "./assertions.js";
+import {
+  RequestTabs,
+  Params,
+  paramsFor,
+  ResponseTools,
+  Docs,
+} from "./RequestTools.jsx";
+import { CurlImport } from "./CurlImport.jsx";
+import { fromOpenApi } from "./openapi.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -36,6 +52,9 @@ import {
   fromPostman,
 } from "./core";
 import "./style.css";
+import { Variables, References, Runner, Snippet } from "./Variables.jsx";
+import { values, importedRows, protectedKey } from "./variables.js";
+import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./Account";
 const root = location.origin,
   sample = root + "/api/demo",
@@ -54,14 +73,16 @@ const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
   personalKey = "relay-v1";
 window.onhashchange = () => location.reload();
-async function team(method = "GET", items, version, name) {
+async function team(method = "GET", items, version, name, variables) {
   const res = await fetch("/api/team?id=" + id, {
     method,
     headers: {
       ...(key ? { Authorization: "Bearer " + key } : {}),
       "Content-Type": "application/json",
     },
-    body: items ? JSON.stringify({ doc: { items }, version, name }) : undefined,
+    body: items
+      ? JSON.stringify({ doc: { items, variables }, version, name })
+      : undefined,
   });
   const data = await res.json();
   if (!res.ok) throw Error(data.error || "Sync failed");
@@ -70,7 +91,37 @@ async function team(method = "GET", items, version, name) {
 function App({ user }) {
   const storageKey = user ? personalKey + ":" + user.email : personalKey;
   const local = localStorage.getItem(storageKey);
+  const varKey = storageKey + ":variables:" + (shared ? id : "personal");
+  const [privateRows, personal] = useState(() =>
+    JSON.parse(localStorage.getItem(varKey) || "[]"),
+  );
+  const [teamRows, publicRows] = useState([]);
+  const rows = [...teamRows, ...privateRows];
+  function persist(list) {
+    localStorage.setItem(
+      varKey,
+      JSON.stringify(list.filter((v) => !v.private && !protectedKey(v.key))),
+    );
+  }
+  async function applyVariables(list, environment) {
+    const own = list.filter((v) => !v.shared),
+      published = list.filter((v) => v.shared);
+    if (shared && JSON.stringify(published) !== JSON.stringify(teamRows)) {
+      if (view) throw Error("View only");
+      if (!(await save(false, published)))
+        throw Error("Could not save team variables. Review workspace changes.");
+      publicRows(published);
+    }
+    persist(own);
+    personal(own);
+    E(environment);
+    localStorage.setItem(varKey + ":env", environment);
+    M("");
+    toast("Variables saved");
+  }
   const initial = shared ? [] : local ? JSON.parse(local) : defaults;
+  const [settings, Settings] = useState({ timeout: 30, redirect: true }),
+    [examples, Examples] = useState({});
   const [role, roleSet] = useState("viewer"),
     [teamName, nameSet] = useState("Team workspace");
   const [items, set] = useState(initial),
@@ -82,9 +133,13 @@ function App({ user }) {
     [section, S] = useState("Collections"),
     [collapsed, C] = useState([projects]),
     [modal, M] = useState(""),
-    [env, E] = useState("Local"),
-    [vars, V] = useState({ Local: "", Development: "", Production: "" }),
+    [env, E] = useState(() => localStorage.getItem(varKey + ":env") || "Local"),
     [auth, A] = useState({}),
+    [collectionAuth, CA] = useState({}),
+    [files, setFiles] = useState({}),
+    [tabs, setTabs] = useState(initial.slice(0, 1).map((x) => x.id)),
+    [query, Q] = useState(null),
+    [wrap, Wp] = useState(false),
     [responses, R] = useState({}),
     [busy, B] = useState(false),
     [notice, N] = useState(""),
@@ -106,7 +161,13 @@ function App({ user }) {
     timer.current = setTimeout(() => N(""), 4800);
   }
   useEffect(() => {
-    if (!shared || saving) return;
+    if (
+      !shared ||
+      saving ||
+      modal === "Variables" ||
+      modal === "Collection runner"
+    )
+      return;
     let done = false,
       pending = false,
       again = false;
@@ -128,8 +189,16 @@ function App({ user }) {
             return;
           }
           set(data.doc.items);
+          publicRows(
+            (data.doc.variables || []).map((v) => ({
+              ...v,
+              shared: true,
+              private: false,
+            })),
+          );
           W(data.version);
           R({});
+          setFiles({});
         }
         Z("Synced");
       } catch (e) {
@@ -183,7 +252,13 @@ function App({ user }) {
       controller.abort();
       window.removeEventListener("focus", read);
     };
-  }, [version, dirty, saving]);
+  }, [
+    version,
+    dirty,
+    saving,
+    modal === "Variables",
+    modal === "Collection runner",
+  ]);
   useEffect(() => {
     if (!shared && !local) send(defaults[0]);
   }, []);
@@ -206,6 +281,8 @@ function App({ user }) {
     update(items.map((i) => (i === r ? { ...r, ...ch } : i)));
   }
   function open(i) {
+    setTabs((prev) => [...new Set([...prev, r?.id, i.id].filter(Boolean))]);
+    Q(null);
     select(i.id);
     T("Params");
     O("Body");
@@ -219,7 +296,7 @@ function App({ user }) {
     F("");
     S("Collections");
   }
-  async function save(create = false) {
+  async function save(create = false, published = teamRows) {
     try {
       if (view || saving) return;
       if (!items.every((i) => i.name.trim() && i.group.trim()))
@@ -243,6 +320,7 @@ function App({ user }) {
           items,
           version,
           teamName,
+          published,
         );
         if (create) {
           D(false);
@@ -254,6 +332,7 @@ function App({ user }) {
       }
       D(false);
       toast("Workspace saved");
+      return true;
     } catch (e) {
       toast(e.message);
     } finally {
@@ -266,17 +345,32 @@ function App({ user }) {
     O("Body");
     const controller = new AbortController();
     abort.current = controller;
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      settings.timeout * 1000,
+    );
     try {
-      const [url, opts] = build(i, parse(vars[env]), auth[i.id]);
+      const [url, opts] = build(
+        i,
+        values(rows, i.group, env),
+        auth[i.id],
+        collectionAuth[i.group],
+        files[i.id],
+      );
       if (
         shared &&
-        (auth[i.id] || JSON.stringify(i).includes("{{")) &&
+        (hasAuthorization(auth[i.id], collectionAuth[i.group]) ||
+          Object.keys(files[i.id] || {}).length ||
+          JSON.stringify(i).includes("{{")) &&
         !confirm("Send private values to " + new URL(url).origin + "?")
       )
         return;
       const start = performance.now(),
-        res = await fetch(url, { ...opts, signal: controller.signal });
+        res = await fetch(url, {
+          ...opts,
+          redirect: settings.redirect ? "follow" : "error",
+          signal: controller.signal,
+        });
       let raw = "",
         size = 0;
       if (res.body) {
@@ -299,6 +393,12 @@ function App({ user }) {
       try {
         body = JSON.stringify(JSON.parse(raw), null, 2);
       } catch {}
+      const outcome = runAssertions(i, {
+        status: res.status,
+        time,
+        raw,
+        headers: res.headers,
+      });
       R((prev) => ({
         ...prev,
         [i.id]: {
@@ -309,14 +409,15 @@ function App({ user }) {
           status: res.status + " " + res.statusText,
           ok: res.ok,
           headers: [...res.headers].map((pair) => pair.join(": ")).join("\n"),
-          test: i.expected
-            ? Number(i.expected) === res.status
-              ? "Passed"
-              : "Failed"
-            : "No assertion",
+          test: outcome.summary,
+          pass: outcome.pass,
         },
       }));
       H((prev) => [{ ...i, time, status: res.status }, ...prev].slice(0, 50));
+      return {
+        pass: outcome.pass,
+        summary: res.status + " · " + time + " ms",
+      };
     } catch (e) {
       R((prev) => ({
         ...prev,
@@ -328,6 +429,11 @@ function App({ user }) {
               : e.message,
         },
       }));
+      return {
+        pass: false,
+        cancelled: controller.signal.aborted,
+        summary: controller.signal.aborted ? "Cancelled" : e.message,
+      };
     } finally {
       clearTimeout(timeout);
       B(false);
@@ -354,14 +460,67 @@ function App({ user }) {
   }
   async function upload(e) {
     try {
-      const list = fromPostman(JSON.parse(await e.target.files[0].text()));
+      const data = JSON.parse(await e.target.files[0].text());
+      const list = data.openapi ? fromOpenApi(data) : fromPostman(data);
+      const updated = [...privateRows];
+      for (const row of importedRows(data, list))
+        if (
+          !updated.some(
+            (v) =>
+              v.scope === row.scope &&
+              v.key === row.key &&
+              v.target === row.target,
+          )
+        )
+          updated.push(row);
+      persist(updated);
+      personal(updated);
       update([...items, ...list]);
       open(list[0]);
       toast("Imported • check for secrets before saving");
     } catch {
-      toast("Choose a Postman v2.1 JSON collection");
+      toast("Choose Postman v2.1 or OpenAPI 3 JSON");
     }
     e.target.value = "";
+  }
+  useEffect(() => {
+    function shortcut(e) {
+      if (!r || modal || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (!busy) send(r);
+      } else if (e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!view) save();
+      } else if (e.key.toLowerCase() === "d" && !view) {
+        e.preventDefault();
+        duplicate();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+  function duplicate() {
+    const next = { ...r, id: crypto.randomUUID(), name: r.name + " copy" };
+    update([...items, next]);
+    open(next);
+  }
+  function capture(name, value) {
+    const next = privateRows.filter(
+      (x) => !(x.scope === "Environment" && x.target === env && x.key === name),
+    );
+    next.push({
+      scope: "Environment",
+      target: env,
+      key: name,
+      value,
+      enabled: true,
+      private: true,
+      shared: false,
+    });
+    persist(next);
+    personal(next);
+    toast("Saved {{" + name + "}} for this session");
   }
   if (!r)
     return (
@@ -369,23 +528,7 @@ function App({ user }) {
         {sync} <a href="/">Personal workspace</a>
       </center>
     );
-  const query = r.url.split("?").slice(1).join("?").split("#")[0],
-    pairs = [...new URLSearchParams(query)];
-  function param(index, column, value) {
-    const p = [...pairs];
-    p[index] = p[index] || ["", ""];
-    p[index][column] = value;
-    const q = new URLSearchParams(p.filter(([k, v]) => k || v))
-      .toString()
-      .replaceAll("%7B", "{")
-      .replaceAll("%7D", "}");
-    change({
-      url:
-        r.url.split(/[?#]/)[0] +
-        (q ? "?" + q : "") +
-        (r.url.includes("#") ? "#" + r.url.split("#")[1] : ""),
-    });
-  }
+  const pairs = paramsFor(r).filter((x) => x.enabled);
   const groups = [...new Set(items.map((i) => i.group))];
   const code = result?.[output.toLowerCase()] || "";
   return (
@@ -410,7 +553,10 @@ function App({ user }) {
         </button>
         <span className="grow" />
         <small className="sync">{shared ? sync : "Local session"}</small>
-        <button onClick={() => M("Environment")}>
+        <button
+          title="Variables and environments"
+          onClick={() => M("Variables")}
+        >
           <Globe />
           {env}
           <ChevronDown />
@@ -481,7 +627,10 @@ function App({ user }) {
                 const list = items.filter(
                   (i) =>
                     i.group === g &&
-                    i.name.toLowerCase().includes(filter.toLowerCase()),
+                    [i.name, i.group, i.method, i.url]
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(filter.toLowerCase()),
                 );
                 const closed = collapsed.includes(g) && !filter;
                 return (
@@ -534,7 +683,7 @@ function App({ user }) {
               onChange={upload}
             />
             {!view && (
-              <button onClick={() => file.current.click()}>
+              <button onClick={() => M("Import")}>
                 <Upload />
                 Import
               </button>
@@ -546,6 +695,10 @@ function App({ user }) {
           </footer>
         </aside>
         <article>
+          <RequestTabs
+            {...{ items, r, tabs, setTabs, open, add, view, duplicate }}
+            docs={() => M("Documentation")}
+          />
           <div className="crumb">
             <FolderOpen />
             {r.group}
@@ -597,12 +750,29 @@ function App({ user }) {
               </select>
               <input
                 aria-label="Request URL"
+                autoComplete="off"
+                list="relay-vars"
                 value={r.url}
                 readOnly={view}
                 placeholder="Enter an API URL"
-                onKeyDown={(e) => e.key === "Enter" && send(r)}
-                onChange={(e) => change({ url: e.target.value })}
+                onKeyDown={(e) =>
+                  e.key === "Enter" && !e.ctrlKey && !e.metaKey && send(r)
+                }
+                onChange={(e) =>
+                  change({ url: e.target.value, params: undefined })
+                }
               />
+              <datalist id="relay-vars">
+                {[
+                  ...Object.keys(selectRows(rows, r.group, env)),
+                  ...Object.keys(dynamic),
+                ].map((k) => (
+                  <option
+                    key={k}
+                    value={r.url.replace(/\{\{[^{}]*$/, "") + "{{" + k + "}}"}
+                  />
+                ))}
+              </datalist>
             </div>
             <button
               className="primary"
@@ -610,6 +780,29 @@ function App({ user }) {
             >
               {busy ? "Cancel" : "Send"}
               <Send />
+            </button>
+          </div>
+          <div className="tools">
+            <References
+              r={r}
+              rows={rows}
+              env={env}
+              open={() => M("Variables")}
+            />
+            <button
+              title="Request settings, examples and log"
+              aria-label="Request settings"
+              onClick={() => M("Request settings")}
+            >
+              <SlidersHorizontal />
+            </button>
+            <button onClick={() => M("cURL")}>
+              <CodeXml />
+              cURL
+            </button>
+            <button disabled={busy} onClick={() => M("Collection runner")}>
+              <Play />
+              Run collection
             </button>
           </div>
           <div className="tabs">
@@ -630,85 +823,37 @@ function App({ user }) {
           </div>
           <div className="editor">
             {tab === "Params" ? (
-              <>
-                <h4>Query parameters</h4>
-                <div className="grid">
-                  <b>Key</b>
-                  <b>Value</b>
-                  <b />
-                  {[...pairs, ["", ""]].map((p, j) => (
-                    <React.Fragment key={j}>
-                      {p.map((v, k) => (
-                        <input
-                          key={k}
-                          aria-label={"Parameter " + j + " " + k}
-                          readOnly={view}
-                          value={v}
-                          placeholder={k ? "Value" : "Key"}
-                          onChange={(e) => param(j, k, e.target.value)}
-                        />
-                      ))}
-                      <button
-                        disabled={view || j === pairs.length}
-                        title="Remove parameter"
-                        onClick={() => {
-                          pairs[j] = ["", ""];
-                          param(j, 0, "");
-                        }}
-                      >
-                        {j < pairs.length && <X />}
-                      </button>
-                    </React.Fragment>
-                  ))}
-                </div>
-              </>
+              <Params key={r.id} {...{ r, view, change }} />
+            ) : ["Body", "Headers"].includes(tab) ? (
+              <BodyEditor
+                key={r.id + tab}
+                {...{ r, view, change, tab }}
+                files={files[r.id] || {}}
+                setFiles={(next) =>
+                  setFiles((prev) => ({ ...prev, [r.id]: next }))
+                }
+              />
             ) : tab === "Auth" ? (
-              <>
-                <h4>Private authorization header • this session only</h4>
-                <input
-                  type="password"
-                  placeholder="Bearer token or Basic credentials"
-                  value={auth[r.id] || ""}
-                  onChange={(e) => A({ ...auth, [r.id]: e.target.value })}
-                />
-              </>
+              <AuthEditor
+                key={r.id}
+                auth={auth[r.id]}
+                setAuth={(value) => A((prev) => ({ ...prev, [r.id]: value }))}
+                collectionAuth={collectionAuth[r.group]}
+                setCollectionAuth={(value) =>
+                  CA((prev) => ({ ...prev, [r.group]: value }))
+                }
+                group={r.group}
+              />
             ) : tab === "Tests" ? (
-              <>
-                <h4>Expected HTTP status</h4>
-                <input
-                  readOnly={view}
-                  placeholder="200"
-                  value={r.expected}
-                  onChange={(e) => change({ expected: e.target.value })}
-                />
-              </>
+              <Assertions {...{ r, change, view }} />
             ) : (
               <>
-                <h4>
-                  {
-                    {
-                      Body: "Raw body · defaults to JSON · ignored for GET and HEAD",
-                      Headers:
-                        "One header per line • use variables for secrets",
-                      Notes: "Shared request notes",
-                    }[tab]
-                  }
-                </h4>
-                {["body", "headers", "note"]
-                  .filter((k) => tab.toLowerCase().startsWith(k))
-                  .map((k) => (
-                    <textarea
-                      key={k}
-                      readOnly={view}
-                      placeholder={
-                        k === "headers"
-                          ? "Accept: application/json"
-                          : "Type here…"
-                      }
-                      value={r[k]}
-                      onChange={(e) => change({ [k]: e.target.value })}
-                    />
-                  ))}
+                <h4>Shared request notes</h4>
+                <textarea
+                  readOnly={view}
+                  value={r.note}
+                  onChange={(e) => change({ note: e.target.value })}
+                />
               </>
             )}
           </div>
@@ -746,6 +891,8 @@ function App({ user }) {
                 </button>
               ))}
               <span className="grow" />
+              <ResponseTools {...{ result, query, Q, wrap }} W={Wp} />
+              <Capture result={result} onCapture={capture} />
               <button
                 title="Copy response"
                 disabled={!code}
@@ -754,38 +901,57 @@ function App({ user }) {
                 <Copy />
               </button>
             </div>
-            <div className="code">
+            {query !== null && (
+              <div className="row findResponse">
+                <Search />
+                <input
+                  autoFocus
+                  placeholder="Filter response lines"
+                  value={query}
+                  onChange={(e) => Q(e.target.value)}
+                />
+                <button onClick={() => Q(null)}>
+                  <X />
+                </button>
+              </div>
+            )}
+            <div className={"code " + (wrap ? "wrapped" : "")}>
               {busy
                 ? "Sending…"
                 : result?.error ||
                   (!result
                     ? "Send a request to inspect the response."
                     : code
-                      ? code.split("\n").map((line, n) => (
-                          <div key={n}>
-                            <span>{n + 1}</span>
-                            {line
-                              .split(
-                                /("(?:[^"\\]|\\.)*"|\btrue\b|\bfalse\b|\bnull\b|\b\d+\b)/g,
-                              )
-                              .map((v, j, a) => (
-                                <span
-                                  key={j}
-                                  className={
-                                    j % 2
-                                      ? a[j + 1]?.startsWith(":")
-                                        ? "key"
-                                        : v.startsWith('"')
-                                          ? "str"
-                                          : "num"
-                                      : ""
-                                  }
-                                >
-                                  {v}
-                                </span>
-                              ))}
-                          </div>
-                        ))
+                      ? code.split("\n").map((line, n) =>
+                          query &&
+                          !line
+                            .toLowerCase()
+                            .includes(query.toLowerCase()) ? null : (
+                            <div key={n}>
+                              <span>{n + 1}</span>
+                              {line
+                                .split(
+                                  /("(?:[^"\\]|\\.)*"|\btrue\b|\bfalse\b|\bnull\b|\b\d+\b)/g,
+                                )
+                                .map((v, j, a) => (
+                                  <span
+                                    key={j}
+                                    className={
+                                      j % 2
+                                        ? a[j + 1]?.startsWith(":")
+                                          ? "key"
+                                          : v.startsWith('"')
+                                            ? "str"
+                                            : "num"
+                                        : ""
+                                    }
+                                  >
+                                    {v}
+                                  </span>
+                                ))}
+                            </div>
+                          ),
+                        )
                       : "Empty response")}
             </div>
           </div>
@@ -794,43 +960,115 @@ function App({ user }) {
       {modal && (
         <div
           className="overlay"
-          onMouseDown={(e) => e.target === e.currentTarget && M("")}
+          onMouseDown={(e) =>
+            e.target === e.currentTarget &&
+            !(modal === "Collection runner" && busy) &&
+            M("")
+          }
         >
-          <div className="dialog" role="dialog">
+          <div
+            className={
+              [
+                "Variables",
+                "Collection runner",
+                "cURL",
+                "Documentation",
+                "Request settings",
+                "Import",
+              ].includes(modal)
+                ? "dialog wide"
+                : "dialog"
+            }
+            role="dialog"
+          >
             <div className="row">
               <strong>{modal}</strong>
               <span className="grow" />
-              <button aria-label="Close" onClick={() => M("")}>
+              <button
+                aria-label="Close"
+                disabled={modal === "Collection runner" && busy}
+                onClick={() => M("")}
+              >
                 <X />
               </button>
             </div>
-            {modal === "Account" ? (
-              <Account user={user} dialog />
-            ) : modal === "Environment" ? (
+            {modal === "Request settings" ? (
+              <Options
+                settings={settings}
+                update={Settings}
+                result={result}
+                examples={examples[r.id] || []}
+                setExamples={(next) => Examples({ ...examples, [r.id]: next })}
+                history={history}
+                preview={(ex) => {
+                  const outcome = runAssertions(r, {
+                    status: parseInt(ex.status),
+                    time: ex.time,
+                    raw: ex.raw,
+                    headers: new Headers(parse(ex.headers)),
+                  });
+                  R({
+                    ...responses,
+                    [r.id]: {
+                      ...ex,
+                      status: ex.status + " · Example",
+                      mock: true,
+                      test: outcome.summary,
+                      pass: outcome.pass,
+                    },
+                  });
+                  O("Body");
+                  M("");
+                }}
+              />
+            ) : modal === "Documentation" ? (
+              <Docs {...{ items, r, open }} close={() => M("")} />
+            ) : modal === "Import" ? (
               <>
-                <p>
-                  Private variables disappear on reload. Use one Key: value per
-                  line and reference it as {"{{key}}"}.
-                </p>
-                <select
-                  aria-label="Environment"
-                  value={env}
-                  onChange={(e) => E(e.target.value)}
+                <button
+                  className="outline"
+                  onClick={() => {
+                    M("");
+                    file.current.click();
+                  }}
                 >
-                  {Object.keys(vars).map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-                <textarea
-                  aria-label="Variables"
-                  placeholder="base_url: https://example.com"
-                  value={vars[env]}
-                  onChange={(e) => V({ ...vars, [env]: e.target.value })}
-                />
-                <button className="primary" onClick={() => M("")}>
-                  Done
+                  <Upload />
+                  Postman or OpenAPI JSON
                 </button>
+                <CurlImport
+                  group={r.group}
+                  onImport={(next) => {
+                    update([...items, next]);
+                    open(next);
+                    M("");
+                  }}
+                />
               </>
+            ) : modal === "Account" ? (
+              <Account user={user} dialog />
+            ) : modal === "Variables" ? (
+              <Variables
+                rows={rows}
+                group={r.group}
+                groups={groups}
+                shared={shared}
+                view={view}
+                env={env}
+                onSave={applyVariables}
+                saving={saving}
+              />
+            ) : modal === "Collection runner" ? (
+              <Runner
+                items={items}
+                group={r.group}
+                send={send}
+                abort={abort}
+                open={open}
+                close={() => M("")}
+                env={env}
+              />
+            ) : modal === "cURL" ? (
+              <Snippet r={r} copy={copy} />
             ) : modal === "Workspace" ? (
               <>
                 <p>

@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --experimental-test-module-mocks --test core.test.mjs team.test.mjs",
+    "test": "node --experimental-test-module-mocks --test core.test.mjs team.test.mjs variables.test.mjs authorization.test.mjs body.test.mjs assertions.test.mjs openapi.test.mjs curl-import.test.mjs",
     "dev": "vite",
     "verify": "npm test && npm run build"
   },

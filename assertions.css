@@ -1,0 +1,82 @@
+.check-editor {
+  display: grid;
+  gap: 9px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+.check-heading,
+.check-heading label,
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check-heading {
+  justify-content: space-between;
+  font-weight: 600;
+}
+.check-heading button {
+  color: var(--accent);
+}
+.check-row input,
+.check-row select,
+.check-heading input {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px;
+  min-width: 0;
+}
+.check-row input {
+  flex: 1 1 120px;
+}
+.check-row select {
+  width: 160px;
+}
+.check-heading input {
+  width: 68px;
+}
+.check-editor p,
+.capture-response p {
+  font-size: 13px;
+}
+.capture-response {
+  border: none;
+  color: inherit;
+  border-radius: 14px;
+  padding: 22px;
+  width: min(420px, 94vw);
+}
+.capture-response::backdrop {
+  background: #14193355;
+}
+.capture-response form,
+.capture-response label {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.capture-response label {
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.capture-response input {
+  font-weight: 400;
+}
+.capture-response [role="alert"] {
+  color: #af2434;
+}
+@media (max-width: 600px) {
+  .check-row {
+    flex-wrap: wrap;
+  }
+  .check-row select {
+    width: 125px;
+  }
+  .check-row input {
+    flex: 1 1 110px;
+  }
+  .check-heading button {
+    padding: 8px 3px;
+  }
+}

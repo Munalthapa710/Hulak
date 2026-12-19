@@ -1,3 +1,6 @@
+import { prepareBody, importBody, exportBody } from "./body.js";
+import { applyAuthorization } from "./authorization.js";
+import { expand as interpolate } from "./variables.js";
 export const methods = [
   "GET",
   "POST",
@@ -38,12 +41,8 @@ export function parse(text) {
       }),
   );
 }
-export function build(r, vars, auth) {
-  const expand = (s) =>
-    s.replace(/{{\s*([^{}]+?)\s*}}/g, (_, k) => {
-      if (!Object.hasOwn(vars, k)) throw Error("Missing variable " + k);
-      return vars[k];
-    });
+export function build(r, vars, auth, collectionAuth, files) {
+  const expand = (s) => interpolate(s, vars);
   const url = new URL(expand(r.url));
   if (
     !["https:", "http:"].includes(url.protocol) ||
@@ -52,14 +51,8 @@ export function build(r, vars, auth) {
   )
     throw Error("Enter an HTTP(S) URL without embedded credentials.");
   const headers = new Headers(parse(expand(r.headers)));
-  if (auth) headers.set("Authorization", auth);
-  const body = ["GET", "HEAD"].includes(r.method)
-    ? undefined
-    : expand(r.body) || undefined;
-  if (body && !headers.has("Content-Type"))
-    headers.set("Content-Type", "application/json");
-  if (body && headers.get("Content-Type").includes("application/json"))
-    JSON.parse(body);
+  applyAuthorization(url, headers, auth, collectionAuth, expand);
+  const body = prepareBody(r, headers, expand, files);
   return [
     url.href,
     {
@@ -89,6 +82,8 @@ export function fromPostman(data) {
         String(q.url?.raw ?? q.url ?? ""),
         String(q.body?.raw ?? ""),
       );
+      Object.assign(r, importBody(q.body));
+      r.note = typeof q.description === "string" ? q.description : "";
       r.headers = (q.header || [])
         .filter((h) => !h.disabled && !sensitive(h.key))
         .map((h) => h.key + ": " + h.value)
@@ -121,7 +116,8 @@ export function toPostman(items) {
             header: Object.entries(parse(r.headers))
               .filter(([k]) => !sensitive(k))
               .map(([key, value]) => ({ key, value })),
-            body: { mode: "raw", raw: r.body },
+            description: r.note,
+            body: exportBody(r),
           },
         })),
     })),

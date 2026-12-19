@@ -1,0 +1,406 @@
+import React, { useState, useRef } from "react";
+import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
+import { bodyModes, fieldRows, graphFields } from "./body.js";
+import "./body.css";
+
+const empty = () => ({ key: "", value: "", enabled: true, type: "text" });
+
+function Upload({ file, index, save }) {
+  const el = useRef();
+  return (
+    <div className="request-upload">
+      <input
+        ref={el}
+        type="file"
+        hidden
+        aria-label={"Upload file " + (index + 1)}
+        onChange={(e) => {
+          const f = e.target.files[0];
+          if (f) save(f);
+          e.target.value = "";
+        }}
+      />
+      <button
+        title={file?.name || "Choose file"}
+        onClick={() => el.current.click()}
+      >
+        <FileUp />
+        <span>{file?.name || "Choose file"}</span>
+      </button>
+      {file && (
+        <button aria-label="Clear file" onClick={() => save(undefined)}>
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function HeaderEditor({ r, change, view }) {
+  const [bulk, B] = useState(false);
+  const lines = r.headers.split("\n").filter((s) => s.trim());
+  const invalid = lines.some((l) => l.indexOf(":") < 0);
+  const rows = lines.map((line) => {
+    const split = line.indexOf(":");
+    return {
+      key: line.slice(0, split),
+      value: line.slice(split + 1).replace(/^ /, ""),
+    };
+  });
+  function save(next) {
+    change({ headers: next.map((v) => v.key + ": " + v.value).join("\n") });
+  }
+  return (
+    <>
+      <div className="request-toolbar">
+        <strong>Request headers</strong>
+        <small>Use variables for secrets</small>
+        <button disabled={invalid} onClick={() => B(!bulk)}>
+          {bulk || invalid ? "Table" : "Bulk edit"}
+        </button>
+      </div>
+      {bulk || invalid ? (
+        <>
+          <textarea
+            aria-label="Request headers"
+            readOnly={view}
+            value={r.headers}
+            placeholder="Accept: application/json"
+            onChange={(e) => change({ headers: e.target.value })}
+          />
+          {invalid && (
+            <small role="alert">
+              Use Key: value on each line to return to the table.
+            </small>
+          )}
+        </>
+      ) : (
+        <div className="request-fields">
+          <div className="request-field labels">
+            <span>Key</span>
+            <span>Value</span>
+            <span />
+          </div>
+          {[...rows, ...(view ? [] : [empty()])].map((v, i) => (
+            <div className="request-field" key={i}>
+              {["key", "value"].map((k) => (
+                <input
+                  key={k}
+                  aria-label={"Header " + k + " " + (i + 1)}
+                  readOnly={view}
+                  value={v[k]}
+                  placeholder={k === "key" ? "Accept" : "application/json"}
+                  onChange={(e) => {
+                    const next = [...rows];
+                    next[i] = {
+                      ...v,
+                      [k]:
+                        k === "key"
+                          ? e.target.value.replaceAll(":", "")
+                          : e.target.value,
+                    };
+                    save(next);
+                  }}
+                />
+              ))}
+              <button
+                disabled={view || i === rows.length}
+                aria-label={"Remove header " + (i + 1)}
+                onClick={() => save(rows.filter((_, idx) => idx !== i))}
+              >
+                {i < rows.length && <Trash2 />}
+              </button>
+            </div>
+          ))}
+          {view && !rows.length && <p>No request headers</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function GraphEditor({ body, change, view }) {
+  let doc;
+  try {
+    doc = graphFields(body);
+  } catch {
+    return (
+      <p role="alert">
+        Invalid GraphQL data.{" "}
+        {!view && (
+          <button
+            onClick={() => {
+              if (confirm("Clear invalid GraphQL data?")) change({ body: "" });
+            }}
+          >
+            Reset GraphQL
+          </button>
+        )}
+      </p>
+    );
+  }
+  const edit = (key, value) =>
+    change({ body: JSON.stringify({ ...doc, [key]: value }) });
+  return (
+    <div className="graphql-fields">
+      <label>
+        Query
+        <textarea
+          aria-label="GraphQL query"
+          spellCheck={false}
+          readOnly={view}
+          value={doc.query}
+          placeholder={"query User($id: ID!) {\n  user(id: $id) { name }\n}"}
+          onChange={(e) => edit("query", e.target.value)}
+        />
+      </label>
+      <label>
+        Variables · JSON
+        <textarea
+          aria-label="GraphQL variables"
+          spellCheck={false}
+          readOnly={view}
+          value={doc.variables}
+          placeholder={'{ "id": "{{userId}}" }'}
+          onChange={(e) => edit("variables", e.target.value)}
+        />
+      </label>
+      <label>
+        Operation name
+        <input
+          aria-label="GraphQL operation name"
+          readOnly={view}
+          placeholder="Optional"
+          value={doc.operationName || ""}
+          onChange={(e) => edit("operationName", e.target.value)}
+        />
+      </label>
+    </div>
+  );
+}
+
+function RequestBody({ r, change, view, files = {}, setFiles }) {
+  const [error, F] = useState("");
+  const mode = r.bodyMode || "json",
+    multipart = mode === "formdata",
+    form = multipart || mode === "urlencoded";
+  let rows = [],
+    invalid = false;
+  if (form)
+    try {
+      rows = fieldRows(r.body);
+    } catch {
+      invalid = true;
+    }
+  function switchMode(next) {
+    const keepRaw =
+      ["json", "text", "none"].includes(mode) &&
+      ["json", "text", "none"].includes(next);
+    const keepRows =
+      form && ["formdata", "urlencoded"].includes(next) && !invalid;
+    const loseFiles =
+      rows.some((row) => row.type === "file") && next === "urlencoded";
+    if (
+      ((!keepRaw && !keepRows && r.body && r.body !== "[]") ||
+        loseFiles ||
+        Object.values(files).some(Boolean)) &&
+      !confirm(
+        "Changing format will clear incompatible fields and file selections. Continue?",
+      )
+    )
+      return;
+    F("");
+    setFiles({});
+    const body = keepRaw
+      ? r.body
+      : keepRows
+        ? JSON.stringify(rows.filter((row) => row.type !== "file"))
+        : "";
+    change({ bodyMode: next, body });
+  }
+  function save(next) {
+    change({ body: JSON.stringify(next) });
+  }
+  function update(i, props) {
+    const next = [...rows];
+    next[i] = { ...(rows[i] || empty()), ...props };
+    save(next);
+  }
+  function remove(i) {
+    const nextFiles = {};
+    for (const [idx, file] of Object.entries(files))
+      if (Number(idx) !== i)
+        nextFiles[Number(idx) > i ? Number(idx) - 1 : idx] = file;
+    setFiles(nextFiles);
+    save(rows.filter((_, idx) => idx !== i));
+  }
+  function format() {
+    try {
+      change({ body: JSON.stringify(JSON.parse(r.body), null, 2) });
+      F("");
+    } catch {
+      F(
+        "Enter valid JSON before formatting. Unquoted variables are resolved only on send.",
+      );
+    }
+  }
+  return (
+    <>
+      <div className="request-toolbar">
+        <select
+          aria-label="Body type"
+          value={mode}
+          disabled={view}
+          onChange={(e) => switchMode(e.target.value)}
+        >
+          {Object.entries(bodyModes).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <small>
+          {["GET", "HEAD"].includes(r.method)
+            ? "Ignored for " + r.method
+            : multipart || mode === "binary"
+              ? "Files stay in this session"
+              : ""}
+        </small>
+        {mode === "json" && !view && (
+          <button onClick={format} disabled={!r.body}>
+            <Braces />
+            Format
+          </button>
+        )}
+        {form && !view && !invalid && (
+          <button onClick={() => save([...rows, empty()])}>
+            <Plus />
+            Field
+          </button>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {mode === "none" ? (
+        <p>No body will be sent.</p>
+      ) : mode === "graphql" ? (
+        <GraphEditor body={r.body} change={change} view={view} />
+      ) : mode === "binary" ? (
+        <Upload
+          index={0}
+          file={files[0]}
+          save={(file) => setFiles({ 0: file })}
+        />
+      ) : !form ? (
+        <textarea
+          aria-label="Request body"
+          spellCheck={false}
+          readOnly={view}
+          value={r.body}
+          placeholder={
+            mode === "json" ? '{ "name": "{{name}}" }' : "Enter text"
+          }
+          onChange={(e) => {
+            change({ body: e.target.value });
+            F("");
+          }}
+        />
+      ) : invalid ? (
+        <p role="alert">
+          Invalid form fields.
+          {!view && (
+            <button
+              onClick={() => {
+                if (confirm("Clear invalid form fields?")) {
+                  save([]);
+                  setFiles({});
+                }
+              }}
+            >
+              Reset form
+            </button>
+          )}
+        </p>
+      ) : (
+        <div className="request-fields">
+          <div
+            className={
+              "request-field labels " + (multipart ? "multipart" : "encoded")
+            }
+          >
+            <span>On</span>
+            <span>Key</span>
+            {multipart && <span>Type</span>}
+            <span>Value</span>
+            <span />
+          </div>
+          {(rows.length || view ? rows : [empty()]).map((v, i) => (
+            <div
+              key={i}
+              className={
+                "request-field " + (multipart ? "multipart" : "encoded")
+              }
+            >
+              <input
+                aria-label={"Enable field " + (i + 1)}
+                type="checkbox"
+                disabled={view}
+                checked={v.enabled}
+                onChange={(e) => update(i, { enabled: e.target.checked })}
+              />
+              <input
+                aria-label={"Field key " + (i + 1)}
+                readOnly={view}
+                placeholder="Key"
+                value={v.key}
+                onChange={(e) => update(i, { key: e.target.value })}
+              />
+              {multipart && (
+                <select
+                  aria-label={"Field type " + (i + 1)}
+                  disabled={view}
+                  value={v.type}
+                  onChange={(e) => {
+                    update(i, { type: e.target.value, value: "" });
+                    setFiles({ ...files, [i]: undefined });
+                  }}
+                >
+                  <option value="text">Text</option>
+                  <option value="file">File</option>
+                </select>
+              )}
+              {v.type === "file" ? (
+                <Upload
+                  index={i}
+                  file={files[i]}
+                  save={(file) => setFiles({ ...files, [i]: file })}
+                />
+              ) : (
+                <input
+                  aria-label={"Field value " + (i + 1)}
+                  readOnly={view}
+                  placeholder="Value"
+                  value={v.value}
+                  onChange={(e) => update(i, { value: e.target.value })}
+                />
+              )}
+              <button
+                disabled={view || !rows.length}
+                aria-label={"Remove field " + (i + 1)}
+                onClick={() => remove(i)}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+export function BodyEditor(props) {
+  return props.tab === "Headers" ? (
+    <HeaderEditor key={props.r.id} {...props} />
+  ) : (
+    <RequestBody key={props.r.id} {...props} />
+  );
+}

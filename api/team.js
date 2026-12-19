@@ -1,3 +1,4 @@
+import { checkRows } from "../variables.js";
 import {
   check,
   endpoint,
@@ -98,7 +99,22 @@ export default endpoint(async (req, res) => {
     400,
     "Invalid request list.",
   );
-  data.doc = { items };
+  const variables = req.body.doc.variables ?? record?.data.doc.variables ?? [];
+  try {
+    checkRows(variables, true);
+  } catch (e) {
+    check(false, 400, e.message);
+  }
+  data.doc = {
+    items,
+    variables: variables.map(({ scope, target, key, value, enabled }) => ({
+      scope,
+      target,
+      key,
+      value,
+      enabled,
+    })),
+  };
   check(
     Buffer.byteLength(JSON.stringify(data.doc)) <= 500000,
     413,

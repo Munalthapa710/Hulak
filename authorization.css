@@ -1,0 +1,72 @@
+.auth-editor {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  font-size: 13px;
+}
+.auth-toolbar,
+.auth-inherit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.auth-toolbar {
+  justify-content: space-between;
+}
+.auth-toolbar .switch {
+  width: auto;
+}
+.auth-fields {
+  display: grid;
+  grid-template-columns: minmax(175px, 1.35fr) repeat(
+      auto-fit,
+      minmax(125px, 1fr)
+    );
+  align-items: end;
+  gap: 12px;
+}
+.auth-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.auth-fields .outline {
+  width: 100%;
+  height: 38px;
+  padding: 7px 10px;
+  font-weight: 400;
+}
+.auth-fields input {
+  font-family: Consolas, monospace;
+}
+.auth-fields p,
+.auth-inherit {
+  grid-column: 2 / -1;
+  min-height: 38px;
+}
+.auth-inherit button {
+  color: var(--accent);
+}
+.auth-editor p,
+.auth-inherit span {
+  overflow-wrap: anywhere;
+}
+.auth-editor p b {
+  display: inline;
+}
+@media (max-width: 940px) {
+  .auth-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .auth-fields p,
+  .auth-inherit {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 550px) {
+  .auth-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

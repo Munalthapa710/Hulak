@@ -47,7 +47,80 @@ try {
   a.setDefaultTimeout(10000);
   await a.goto(base);
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
-  await a.getByText("Create user", { exact: false }).first().click();
+  await click(a, "Variables");
+  await click(a, "Add variable");
+  await a
+    .getByRole("textbox", { name: "Variable name", exact: true })
+    .fill("baseurl");
+  await a
+    .getByLabel("Variable value", { exact: true })
+    .fill("https://example.invalid");
+  await click(a, "Collection");
+  await click(a, "Add variable");
+  await a
+    .getByRole("textbox", { name: "Variable name", exact: true })
+    .fill("baseurl");
+  await a.getByLabel("Variable value", { exact: true }).fill(base);
+  await click(a, "Save variables");
+  await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo");
+  await click(a, "Save");
+  await a.reload();
+  await click(a, "Send");
+  await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await click(a, "Run collection");
+  await click(a, "Run 2 requests");
+  await a.getByText("PASS", { exact: true }).nth(1).waitFor();
+  await click(a, "Close");
+  await click(a, "cURL");
+  assert.ok(
+    (await a.getByLabel("cURL template").inputValue()).includes("{{baseurl}}"),
+  );
+  await click(a, "Close");
+  await click(a, "Auth");
+  await a.locator(".auth-editor select").first().waitFor();
+  await click(a, "Tests");
+  await a.getByLabel("Expected HTTP status").fill("200");
+  await click(a, "Send");
+  await click(a, "Save response as variable");
+  await a.getByRole("dialog").getByLabel("Variable name").fill("firstId");
+  await a.getByLabel("JSON path (optional)").fill("data[0].id");
+  await click(a, "Save variable");
+  await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo?id={{firstId}}");
+  await click(a, "Send");
+  await a.getByText("firstId · Environment").waitFor();
+  await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await click(a, "Request settings");
+  a.once("dialog", (d) => d.accept("Demo example"));
+  await click(a, "Save current response");
+  await click(a, "Replay");
+  await a
+    .locator(".badge")
+    .filter({ hasText: /Example/ })
+    .waitFor();
+  await a.getByRole("button", { name: /^Params/ }).click();
+  await a.getByLabel("Enable parameter 0").uncheck();
+  assert.equal(
+    await a.getByLabel("Request URL").inputValue(),
+    "{{baseurl}}/api/demo",
+  );
+  await click(a, "Bulk edit");
+  await a.getByLabel("Bulk parameters").fill("page:2");
+  await click(a, "Apply");
+  assert.equal(
+    await a.getByLabel("Request URL").inputValue(),
+    "{{baseurl}}/api/demo?page=2",
+  );
+  await click(a, "Import");
+  await a.getByLabel("cURL command").fill("curl '" + base + "/api/demo'");
+  await click(a, "Import request");
+  await click(a, "Send");
+  await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await a.locator(".tree .entry").filter({ hasText: "Create user" }).click();
+  await a
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  await a.getByLabel("Body type").selectOption("json");
   await click(a, "Send");
   await a.locator(".badge").filter({ hasText: /^201/ }).waitFor();
   await click(a, "Save");
@@ -70,6 +143,15 @@ try {
     await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
   await click(a, "Close");
+  await click(a, "Variables");
+  await click(a, "Add variable");
+  await a
+    .getByRole("textbox", { name: "Variable name", exact: true })
+    .fill("baseurl");
+  await a.getByLabel("Variable value", { exact: true }).fill(base);
+  await a.getByLabel("Variable storage").selectOption("Team");
+  await click(a, "Save variables");
+  await a.getByRole("dialog").waitFor({ state: "hidden" });
   await a.getByLabel("Request name").fill("Live edit");
   const start = Date.now();
   await click(a, "Save");
@@ -85,6 +167,17 @@ try {
     Date.now() - start,
     "ms",
   );
+  await click(b, "Variables");
+  assert.equal(
+    await b.getByLabel("Variable value", { exact: true }).inputValue(),
+    base,
+  );
+  assert.ok(
+    await b
+      .getByLabel("Variable value", { exact: true })
+      .evaluate((el) => el.readOnly),
+  );
+  await click(b, "Close");
   await click(a, "Account");
   await click(a, "Log out");
   await click(a, "Log in / Register");
