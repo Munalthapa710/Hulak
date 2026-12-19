@@ -20,6 +20,8 @@ export default async function team(req, res) {
     if (!create) {
       prior = await get(path, { access: "private", useCache: false });
       if (!prior) return fail(404, "Workspace unavailable");
+      // Compressed GET responses prefix the storage ETag with W/.
+      prior.blob.etag = prior.blob.etag.replace(/^W\//, "");
       const data = await new Response(prior.stream).json();
       const edit = id === hash(key);
       if (!edit && hash(key) !== data.read) return fail(403, "Access denied");

@@ -57,7 +57,13 @@ try {
   await a.getByText("Create team workspace").click();
   const created = await response;
   assert.equal(created.status(), 200, "create workspace");
-  const { id, key, viewer, version } = await created.json();
+  await a.waitForURL(/#team/);
+  const [, id, key] = new URL(a.url()).hash.split("/");
+  const { viewer, version } = await (
+    await a.request.get(base + "/api/team?id=" + id, {
+      headers: { Authorization: "Bearer " + key },
+    })
+  ).json();
   path = "teams/" + id + ".json";
   await a.waitForURL(/#team/);
   await a.getByText("Synced").waitFor();
