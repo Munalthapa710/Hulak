@@ -1,3 +1,12 @@
+import { Vault, useVault } from "./Vault.jsx";
+import { buildVaultRequest } from "./vault.js";
+import { Channels } from "./Channels.jsx";
+import { TeamPanel } from "./TeamPanel.jsx";
+import { SpecStudio } from "./SpecStudio.jsx";
+import { GrpcTool } from "./GrpcTool.jsx";
+import { CodeSamples as Snippet } from "./CodeSamples.jsx";
+import { DataRunner as Runner } from "./DataRunner.jsx";
+import { MessageSquare } from "lucide-react";
 import { Wrench } from "lucide-react";
 import { DesktopTool } from "./DesktopTool.jsx";
 import { agentFetch } from "./desktop.js";
@@ -58,7 +67,6 @@ import {
   ArrowDownToLine,
 } from "lucide-react";
 import {
-  build,
   parse,
   make,
   methods,
@@ -67,7 +75,7 @@ import {
   fromPostman,
 } from "./core";
 import "./style.css";
-import { Variables, References, Runner, Snippet } from "./Variables.jsx";
+import { Variables, References } from "./Variables.jsx";
 import { values, importedRows, protectedKey } from "./variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./Account";
@@ -100,7 +108,10 @@ async function team(method = "GET", items, version, name, variables) {
       : undefined,
   });
   const data = await res.json();
-  if (!res.ok) throw Error(data.error || "Sync failed");
+  if (!res.ok)
+    throw Object.assign(Error(data.error || "Sync failed"), {
+      status: res.status,
+    });
   return data;
 }
 function App({ user }) {
@@ -112,6 +123,8 @@ function App({ user }) {
   const storageKey = user ? personalKey + ":" + user.email : personalKey;
   const local = localStorage.getItem(storageKey);
   const varKey = storageKey + ":variables:" + (shared ? id : "personal");
+  const [vault, setVault] = useVault(varKey),
+    [social, setSocial] = useState(null);
   const [privateRows, personal] = useState(() =>
     JSON.parse(localStorage.getItem(varKey) || "[]"),
   );
@@ -194,6 +207,7 @@ function App({ user }) {
       try {
         const data = await team();
         if (done) return;
+        setSocial(data.social);
         Y(data.viewer);
         roleSet(data.role);
         nameSet(data.name || "Team workspace");
@@ -216,7 +230,20 @@ function App({ user }) {
         }
         Z("Synced");
       } catch (e) {
-        if (!done) Z(e.message);
+        if (!done) {
+          Z(e.message);
+          if ([401, 403, 404].includes(e.status)) {
+            abort.current?.abort();
+            M("");
+            set([]);
+            R({});
+            publicRows([]);
+            setFiles({});
+            setSocial(null);
+            roleSet("viewer");
+            W("");
+          }
+        }
       } finally {
         pending = false;
         if (again && !done) {
@@ -361,7 +388,8 @@ function App({ user }) {
       const baseVars = { ...values(rows, i.group, env), ...extraVars };
       const pre = await runArmedScript(i, "pre", { variables: baseVars });
       const scriptVars = { ...baseVars, ...pre.variables };
-      const [url, opts] = build(
+      const [url, opts, usesVault, redact] = buildVaultRequest(
+        vault,
         i,
         scriptVars,
         auth[i.id],
@@ -380,7 +408,7 @@ function App({ user }) {
       const start = performance.now(),
         res = await agentFetch(agent, url, {
           ...opts,
-          redirect: settings.redirect ? "follow" : "error",
+          redirect: !usesVault && settings.redirect ? "follow" : "error",
           signal: controller.signal,
         });
       let raw = "",
@@ -401,6 +429,10 @@ function App({ user }) {
         raw += decoder.decode();
       }
       const time = Math.round(performance.now() - start);
+      raw = redact(raw);
+      const safeHeaders = new Headers(
+        [...res.headers].map(([k, v]) => [k, redact(v)]),
+      );
       let body = raw;
       try {
         body = JSON.stringify(JSON.parse(raw), null, 2);
@@ -409,7 +441,7 @@ function App({ user }) {
         status: res.status,
         time,
         raw,
-        headers: res.headers,
+        headers: safeHeaders,
       });
       const after = await runArmedScript(i, "post", {
         variables: scriptVars,
@@ -417,7 +449,7 @@ function App({ user }) {
           status: res.status,
           time,
           raw,
-          headers: Object.fromEntries(res.headers),
+          headers: Object.fromEntries(safeHeaders),
         },
       });
       const checks = [...pre.tests, ...after.tests];
@@ -464,7 +496,7 @@ function App({ user }) {
           size,
           status: res.status + " " + res.statusText,
           ok: res.ok,
-          headers: [...res.headers].map((pair) => pair.join(": ")).join("\n"),
+          headers: [...safeHeaders].map((pair) => pair.join(": ")).join("\n"),
           test: outcome.summary,
           pass: outcome.pass,
         },
@@ -472,6 +504,10 @@ function App({ user }) {
       H((prev) => [{ ...i, time, status: res.status }, ...prev].slice(0, 50));
       return {
         pass: outcome.pass,
+        time,
+        failedTests: outcome.summary
+          .split("\n")
+          .filter((l) => l.startsWith("FAIL")).length,
         summary: res.status + " · " + time + " ms",
         raw,
         status: res.status,
@@ -782,6 +818,20 @@ function App({ user }) {
               value={r.name}
               onChange={(e) => change({ name: e.target.value })}
             />
+            {shared && !key && user && social && (
+              <button
+                aria-label="Team discussion"
+                title="Comments, versions and activity"
+                onClick={() => M("Collaboration")}
+              >
+                <MessageSquare />
+                {
+                  social.comments.filter(
+                    (c) => c.requestId === r.id && !c.resolved,
+                  ).length
+                }
+              </button>
+            )}
             {dirty && <small>Unsaved</small>}
             {view ? (
               "View only"
@@ -1054,6 +1104,8 @@ function App({ user }) {
             className={
               [
                 "Tools",
+                "Collaboration",
+                "Members",
                 ...workTools.map((t) => t[0]),
                 "Variables",
                 "Collection runner",
@@ -1086,6 +1138,45 @@ function App({ user }) {
                     M("");
                   } else M(name);
                 }}
+              />
+            ) : modal === "Vault" ? (
+              <Vault storageKey={varKey} {...{ vault, setVault }} />
+            ) : modal === "Spec Studio" ? (
+              <SpecStudio
+                {...{ items, r, result, view }}
+                storageKey={varKey}
+                onImport={(list) => {
+                  if (!view && list.length) {
+                    update([...items, ...list]);
+                    open(list[0]);
+                    M("");
+                  }
+                }}
+              />
+            ) : modal === "gRPC-Web" ? (
+              <GrpcTool />
+            ) : ["MQTT", "SSE", "Socket.IO"].includes(modal) ? (
+              <Channels kind={modal} />
+            ) : ["Collaboration", "Members"].includes(modal) &&
+              shared &&
+              !key &&
+              user &&
+              r ? (
+              <TeamPanel
+                key={r.id}
+                {...{
+                  social,
+                  setSocial,
+                  id,
+                  user,
+                  role,
+                  r,
+                  items,
+                  version,
+                  dirty,
+                }}
+                variables={teamRows}
+                initial={modal === "Members" ? "Members" : "Comments"}
               />
             ) : modal === "Desktop Agent" ? (
               <DesktopTool {...{ agent, setAgent }} />
@@ -1223,7 +1314,10 @@ function App({ user }) {
                 <strong>{teamName}</strong>
                 <p>Your access · {role}</p>
                 {role === "owner" ? (
-                  <Invite />
+                  <>
+                    <button onClick={() => M("Members")}>Manage members</button>
+                    <Invite />
+                  </>
                 ) : (
                   <p>Only the workspace owner can invite members.</p>
                 )}

@@ -11,7 +11,13 @@ import {
 } from "../lib/storage.js";
 import { stream, publish } from "../lib/events.js";
 import { invite, accept } from "../lib/invite.js";
-const revision = (doc) => hash(JSON.stringify(doc));
+import {
+  revision,
+  snapshot,
+  overview,
+  collaborate,
+  log,
+} from "../lib/collaboration.js";
 export default endpoint(async (req, res) => {
   const action = req.query.action;
   const create = req.method === "POST" && !action;
@@ -33,12 +39,16 @@ export default endpoint(async (req, res) => {
     ? {
         name: String(req.body.name || "Team workspace").slice(0, 64),
         members: { [account]: "owner" },
+        labels: { [account]: user.data.email },
+        modified: Date.now(),
+        author: user.data.email,
         invites: {},
       }
     : record?.data;
   check(data, 404, "Workspace not found.");
   if (action === "accept" && req.method === "POST") {
     await accept(req, user, record, id, path);
+    await publish(id);
     return res.json({ id });
   }
   const key = req.headers.authorization?.split(" ")[1];
@@ -59,12 +69,16 @@ export default endpoint(async (req, res) => {
   if (action === "invite" && req.method === "POST") {
     check(role === "owner", 403, "Only owners can invite members.");
     await invite(req, user, record, id, path);
+    await publish(id);
     return res.json({ sent: true });
   }
+  if (action && action !== "stream")
+    return collaborate({ req, res, user, role, id, record, path, action });
   if (req.method === "GET") {
     if (action === "stream") return stream(res, id, record.etag);
     return res.json({
       doc: data.doc,
+      social: data.members ? overview(data, role) : null,
       version: revision(data.doc),
       role,
       name: data.name,
@@ -105,7 +119,9 @@ export default endpoint(async (req, res) => {
   } catch (e) {
     check(false, 400, e.message);
   }
-  data.doc = {
+  const actor = user?.data.email || "Link editor";
+  const old = data.doc;
+  const nextDoc = {
     items,
     variables: variables.map(({ scope, target, key, value, enabled }) => ({
       scope,
@@ -116,10 +132,15 @@ export default endpoint(async (req, res) => {
     })),
   };
   check(
-    Buffer.byteLength(JSON.stringify(data.doc)) <= 500000,
+    Buffer.byteLength(JSON.stringify(nextDoc)) <= 500000,
     413,
     "Workspace exceeds 500 KB.",
   );
+  if (data.members && (!old || revision(old) !== revision(nextDoc))) {
+    snapshot(data, actor);
+    log(data, actor, old ? "Saved workspace" : "Created workspace");
+  }
+  data.doc = nextDoc;
   await write(path, data, record?.etag);
   if (create) await remember(user, id, data.name);
   else await publish(id);

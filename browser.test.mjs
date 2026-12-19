@@ -61,6 +61,10 @@ try {
     "Desktop Agent",
     "WebSocket",
     "OAuth 2.0",
+    "SSE",
+    "Socket.IO",
+    "MQTT",
+    "gRPC-Web",
     "AI Assistant",
   ]) {
     await tools(name);
@@ -71,6 +75,32 @@ try {
       .waitFor();
     await click(a, "Close");
   }
+  await tools("Vault");
+  await a.getByLabel("Vault passphrase").fill("temporary-example-4");
+  await a.getByLabel("Confirm passphrase").fill("temporary-example-4");
+  await click(a, "Create vault");
+  await a.getByLabel("Secret name").fill("test_token");
+  await a.getByLabel("Allowed origin").fill(base);
+  await a.getByLabel("Secret value").fill("local-fixture-only");
+  await click(a, "Save secret");
+  await a.getByLabel("Copy reference test_token").waitFor();
+  await click(a, "Lock vault");
+  assert.ok(
+    !(await a.evaluate(() =>
+      JSON.stringify(localStorage).includes("local-fixture-only"),
+    )),
+  );
+  await click(a, "Close");
+  await tools("Spec Studio");
+  await click(a, "From collection");
+  await click(a, "Format JSON");
+  assert.ok(
+    JSON.parse(await a.getByLabel("OpenAPI editor").inputValue()).paths[
+      "/api/demo"
+    ],
+  );
+  await click(a, "Close");
+  console.log("Vault, OpenAPI generation and four protocol dialogs passed");
   await tools("AI Assistant");
   await click(a, "Analyze response");
   await a.locator(".aiAnswer").waitFor();
@@ -246,6 +276,23 @@ try {
       .evaluate((el) => el.readOnly),
   );
   await click(b, "Close");
+  await click(b, "Team discussion");
+  await click(a, "Team discussion");
+  await b.getByLabel("Team comment").fill("Please review");
+  await click(b, "Post comment");
+  await a
+    .getByText("Please review", { exact: true })
+    .waitFor({ timeout: 8000 });
+  await click(a, "Resolve");
+  await b.getByText("Resolved", { exact: true }).waitFor({ timeout: 8000 });
+  await click(a, "Versions");
+  await a.getByRole("button", { name: "Compare", exact: true }).first().click();
+  await a.getByRole("button", { name: "Restore version" }).waitFor();
+  await click(a, "Members");
+  await a.getByLabel("Access for member@example.org").waitFor();
+  await click(a, "Close");
+  await click(b, "Close");
+  console.log("Live viewer comment and resolution passed");
   await click(a, "Account");
   await click(a, "Log out");
   await click(a, "Log in / Register");

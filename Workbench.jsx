@@ -2,6 +2,12 @@ import { explain, suggestions } from "./local-assistant.js";
 import { kinds } from "./assertions.js";
 import React, { useEffect, useState } from "react";
 import {
+  LockKeyhole,
+  FileJson,
+  Cable,
+  Rss,
+  Antenna,
+  Workflow,
   Activity,
   Braces,
   Cloud,
@@ -23,6 +29,12 @@ export const tools = [
   ["Flows", Network, "Chain requests and pass data"],
   ["Hosted mocks", Cloud, "Publish a sample JSON response"],
   ["API monitor", Activity, "Track uptime and latency"],
+  ["Vault", LockKeyhole, "Encrypt origin-bound secrets"],
+  ["Spec Studio", FileJson, "Design and check OpenAPI contracts"],
+  ["SSE", Rss, "Inspect server-sent events"],
+  ["Socket.IO", Cable, "Emit and listen for events"],
+  ["MQTT", Antenna, "Publish and subscribe to topics"],
+  ["gRPC-Web", Workflow, "Call unary RPC methods"],
   ["AI Assistant", Sparkles, "Explain errors and plan tests"],
 ];
 export function ToolGrid({ choose }) {

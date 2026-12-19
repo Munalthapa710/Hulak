@@ -1,0 +1,130 @@
+.data-runner {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  font-size: 13px;
+  min-width: 0;
+}
+.data-runner .run-heading,
+.run-config,
+.run-config label,
+.run-order > div,
+.run-order label,
+.run-file {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.data-runner .run-heading,
+.run-config {
+  flex-wrap: wrap;
+}
+.data-runner .run-heading strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.data-runner .run-heading small {
+  white-space: normal;
+}
+.data-runner .run-heading button,
+.run-order > div > button {
+  padding: 7px;
+  color: var(--accent);
+}
+.run-order {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 22vh;
+  overflow: auto;
+}
+.run-order > div,
+.run-order > button {
+  width: 100%;
+  padding: 4px 8px;
+  min-height: 39px;
+  border-radius: 0;
+}
+.run-order > div + div,
+.run-order > button + button {
+  border-top: 1px solid var(--line);
+}
+.run-order > button:disabled {
+  opacity: 1;
+}
+.run-order label,
+.run-order > button span {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.run-order label span,
+.run-order > button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.run-order input,
+.run-config input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+.run-config {
+  justify-content: space-between;
+  gap: 8px;
+}
+.run-config input[type="number"],
+.data-runner .run-config select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 6px;
+  background: white;
+}
+.run-config input[type="number"] {
+  width: 78px;
+}
+.run-file {
+  justify-content: space-between;
+  background: #f5f4ff;
+  padding: 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.run-file span {
+  min-width: 0;
+  max-height: 100px;
+  overflow: auto;
+}
+.data-runner progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 7px;
+}
+@media (max-width: 540px) {
+  .run-order > div {
+    gap: 4px;
+    padding: 3px 5px;
+  }
+  .run-order > div > small {
+    display: none;
+  }
+  .run-order > div > button {
+    padding: 7px 4px;
+  }
+  .run-order label {
+    gap: 5px;
+  }
+  .data-runner .run-heading {
+    gap: 5px;
+  }
+  .data-runner .run-heading strong {
+    width: 100%;
+  }
+  .run-config {
+    justify-content: flex-start;
+  }
+  .data-runner .run-heading small {
+    max-width: 55%;
+  }
+}

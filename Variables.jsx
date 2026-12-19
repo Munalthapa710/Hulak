@@ -1,11 +1,10 @@
-import React, { useState, useRef } from "react";
-import { Trash2, Plus, Eye, EyeOff, Play, Copy, Braces } from "lucide-react";
+import React, { useState } from "react";
+import { Trash2, Plus, Eye, EyeOff, Braces } from "lucide-react";
 import {
   selectRows,
   protectedKey,
   checkRows,
   scopes,
-  curl,
   dynamic,
 } from "./variables";
 export function Variables({
@@ -250,142 +249,5 @@ export function References({ r, env, rows, open }) {
         </button>
       ))}
     </div>
-  );
-}
-export function Runner({ items, group, send, abort, open, close, env }) {
-  const list = items.filter((i) => i.group === group);
-  const [picked, P] = useState(
-      list
-        .filter((i) => ["GET", "HEAD", "OPTIONS"].includes(i.method))
-        .map((i) => i.id),
-    ),
-    [runs, N] = useState(1),
-    [results, R] = useState([]),
-    [running, B] = useState(false);
-  const stop = useRef(false);
-  const selected = list.filter((i) => picked.includes(i.id));
-  async function run() {
-    if (
-      selected.some((i) => !["GET", "HEAD", "OPTIONS"].includes(i.method)) &&
-      !confirm(
-        "This run includes requests that can change data. Send " +
-          selected.length * runs +
-          " requests?",
-      )
-    )
-      return;
-    stop.current = false;
-    B(true);
-    R([]);
-    try {
-      for (let j = 1; j <= runs; j++)
-        for (const i of selected) {
-          if (stop.current) return;
-          const result = await send(i);
-          R((prev) => [...prev, { i, j, result }]);
-          if (!result || result.cancelled) return;
-        }
-    } finally {
-      B(false);
-    }
-  }
-  return (
-    <>
-      <div className="row">
-        <strong>
-          {group} · {env}
-        </strong>
-        <span className="grow" />
-        <label>
-          Iterations{" "}
-          <select
-            aria-label="Iterations"
-            disabled={running}
-            value={runs}
-            onChange={(e) => N(Number(e.target.value))}
-          >
-            {[1, 2, 3, 4, 5, 10].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="runList">
-        {list.map((i) => (
-          <label key={i.id}>
-            <input
-              disabled={running}
-              type="checkbox"
-              checked={picked.includes(i.id)}
-              onChange={(e) =>
-                P(
-                  e.target.checked
-                    ? [...picked, i.id]
-                    : picked.filter((x) => x !== i.id),
-                )
-              }
-            />
-            <em className={i.method}>{i.method}</em>
-            {i.name}
-            <small>{i.expected ? "Expect " + i.expected : ""}</small>
-          </label>
-        ))}
-      </div>
-      <p>
-        Requests run in order. Set an expected status in Tests or use the
-        default 2xx check.
-      </p>
-      {running ? (
-        <button
-          className="outline"
-          onClick={() => {
-            stop.current = true;
-            abort.current?.abort();
-          }}
-        >
-          Stop run
-        </button>
-      ) : (
-        <button disabled={!selected.length} className="primary" onClick={run}>
-          <Play />
-          Run {selected.length * runs} requests
-        </button>
-      )}
-      {results.length > 0 && (
-        <div className="runList">
-          {results.map(({ i, j, result }, idx) => (
-            <button
-              key={idx}
-              disabled={running}
-              onClick={() => {
-                open(i);
-                close();
-              }}
-            >
-              <b className={result?.pass ? "GET" : "bad"}>
-                {result?.pass ? "PASS" : "FAIL"}
-              </b>
-              {j} · {i.name} <small>{result?.summary || "Cancelled"}</small>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-export function Snippet({ r, copy }) {
-  return (
-    <>
-      <p>
-        Shell template for Bash. Replace variable references before running.
-        Private auth and variable values are excluded. Check literal URLs and
-        bodies for secrets.
-      </p>
-      <textarea readOnly aria-label="cURL template" value={curl(r)} />
-      <button className="primary" onClick={() => copy(curl(r))}>
-        <Copy />
-        Copy cURL
-      </button>
-    </>
   );
 }

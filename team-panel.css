@@ -1,0 +1,44 @@
+.teamPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.teamPanel .switch {
+  overflow: auto;
+}
+.teamPanel section {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.teamPanel strong,
+.teamPanel .row {
+  flex-wrap: wrap;
+}
+.teamPanel p {
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+.teamPanel textarea {
+  height: 84px;
+}
+.teamPanel form button {
+  margin-left: auto;
+  margin-top: 8px;
+}
+.threadReply {
+  border-left: 3px solid #e6e3fc;
+  margin: 8px 0 0 12px;
+  padding: 4px 12px;
+}
+.teamPanel section button {
+  font-size: 12px;
+  color: var(--accent);
+}
+@media (max-width: 600px) {
+  .teamPanel .switch button {
+    padding: 7px;
+    font-size: 12px;
+  }
+}

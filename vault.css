@@ -1,0 +1,38 @@
+.relay-vault,
+.relay-vault form,
+.relay-vault label,
+.vault-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.relay-vault label {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.relay-vault input {
+  font-weight: 400;
+  width: 100%;
+  min-height: 40px;
+}
+.vault-list {
+  max-height: 24vh;
+  overflow: auto;
+  gap: 0;
+}
+.vault-list .row {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.vault-list .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vault-list small {
+  white-space: normal;
+  display: block;
+}
+.relay-vault code {
+  color: var(--accent);
+}
