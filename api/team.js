@@ -11,6 +11,7 @@ import {
 } from "../lib/storage.js";
 import { stream, publish } from "../lib/events.js";
 import { invite, accept } from "../lib/invite.js";
+import { reviews } from "../lib/reviews.js";
 import {
   revision,
   snapshot,
@@ -72,6 +73,8 @@ export default endpoint(async (req, res) => {
     await publish(id);
     return res.json({ sent: true });
   }
+  if (action === "reviews")
+    return reviews({ req, res, user, role, id, record, path });
   if (action && action !== "stream")
     return collaborate({ req, res, user, role, id, record, path, action });
   if (req.method === "GET") {

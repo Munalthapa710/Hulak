@@ -213,7 +213,15 @@ export async function executeRun({
       const start = performance.now();
       let result;
       try {
-        result = await send(req, { ...rows[j] });
+        result = await send(
+          req,
+          { ...rows[j] },
+          {
+            iteration: j,
+            iterationCount: rows.length,
+            iterationData: { ...rows[j] },
+          },
+        );
       } catch {
         result = { pass: false };
       }

@@ -70,8 +70,10 @@ export function Scripts({ r, change, view }) {
       />
       <p>
         Review before enabling. Saved scripts are visible to teammates. Use
-        pm.variables.get/set, pm.response.json(), pm.test and pm.expect. Network
-        access is blocked. Limit 1.5 seconds.
+        pm.variables.get/set, pm.response.json(), pm.test and pm.expect. Runner
+        scripts can read pm.iterationData.get("id") and pm.info.iteration. Each
+        approval covers one send only. Network access is blocked. Limit 1.5
+        seconds.
       </p>
     </div>
   );

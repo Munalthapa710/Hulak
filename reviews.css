@@ -1,0 +1,59 @@
+.reviews,
+.reviews label {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.reviews label {
+  gap: 5px;
+  font-size: 13px;
+}
+.reviews .row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.reviews select,
+.reviews input,
+.reviews span {
+  min-width: 0;
+  max-width: 100%;
+}
+.reviews textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+.reviews p,
+.reviews pre,
+.reviews .reviewEntry {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.reviews pre {
+  padding: 8px;
+}
+.reviews .removed {
+  background: #fff0ee;
+  color: #812a22;
+}
+.reviews .added {
+  background: #ecfaf1;
+  color: #12603a;
+}
+.reviews section,
+.reviews .reviewEntry {
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+  text-align: left;
+}
+.reviews .reviewEntry span {
+  flex: 1;
+}
+.reviews [role="alert"] {
+  color: #a32e25;
+}
+.reviews small {
+  color: var(--muted);
+  margin: 5px 0;
+}

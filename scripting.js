@@ -20,7 +20,11 @@ export function armScript(r, phase, allow) {
 export async function runArmedScript(r, phase, context) {
   if (!isArmed(r, phase)) return blank();
   armScript(r, phase, false);
-  return runScript(sourceFor(r, phase), context);
+  return runScript(sourceFor(r, phase), {
+    ...context,
+    request: { method: r.method, name: r.name, id: r.id },
+    eventName: phase === "pre" ? "prerequest" : "test",
+  });
 }
 function output(data) {
   if (data?.error) throw Error(String(data.error).slice(0, 300));
@@ -43,13 +47,11 @@ function output(data) {
     throw Error("Invalid variable name or size");
   return {
     variables: Object.fromEntries(variables),
-    tests: data.tests
-      .slice(0, 50)
-      .map((t) => ({
-        pass: t.pass === true,
-        name: String(t.name).slice(0, 128),
-        error: String(t.error || "").slice(0, 256),
-      })),
+    tests: data.tests.slice(0, 50).map((t) => ({
+      pass: t.pass === true,
+      name: String(t.name).slice(0, 128),
+      error: String(t.error || "").slice(0, 256),
+    })),
     logs: data.logs.slice(0, 50).map((line) => String(line).slice(0, 512)),
   };
 }

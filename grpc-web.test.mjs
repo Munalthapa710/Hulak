@@ -1,10 +1,112 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeUnary, encode64, frame, sendUnary } from "./grpc-web.js";
+import {
+  decodeUnary,
+  encode64,
+  frame,
+  sendUnary,
+  sendGrpc,
+} from "./grpc-web.js";
+import { parseSchema } from "./grpc-schema.js";
+const schema =
+  'syntax="proto3"; package demo; message Text { string name=1; repeated int32 nums=2; uint64 size=3; bytes raw=4; enum Color { NONE=0; RED=1; } Color color=5; Text child=6; } service Echo{rpc Call(Text)returns(Text); rpc Watch(Text) returns(stream Text);}';
 const bytes = (value) => new TextEncoder().encode(value);
 const join = (...parts) => new Uint8Array(Buffer.concat(parts));
 const trailers = frame(bytes("grpc-status: 0\r\nx-custom: test\r\n"), 128);
 const endpoint = "https://api.example.org/demo.Echo/Call";
+test("Local schema resolves unary and server streams, bytes, enums, nested and packed messages", () => {
+  const [codec, watch] = parseSchema(schema);
+  assert.equal(codec.path, "/demo.Echo/Call");
+  assert.equal(watch.streaming, true);
+  assert.deepEqual([...codec.encode('{"name":"ABC"}')], [10, 3, 65, 66, 67]);
+  const val = {
+    name: "नमस्ते",
+    nums: [2, -1],
+    size: "18446744073709551615",
+    raw: "AQI=",
+    color: "RED",
+    child: { name: "Hi" },
+  };
+  assert.deepEqual(
+    JSON.parse(codec.decode(codec.encode(JSON.stringify(val)))),
+    val,
+  );
+  assert.deepEqual(
+    JSON.parse(codec.decode(Uint8Array.from([18, 3, 2, 1, 3]))),
+    { nums: [2, 1, 3] },
+  );
+  for (const data of [
+    { nope: true },
+    { size: -1 },
+    { nums: "" },
+    { nums: [2147483648] },
+    { name: 4 },
+  ])
+    assert.throws(() => codec.encode(JSON.stringify(data)));
+  assert.throws(
+    () => parseSchema('syntax="proto3"; import "evil.proto";'),
+    /Imports/,
+  );
+  assert.throws(() => parseSchema("x".repeat(65537)), /64 KB/);
+});
+test("Streaming Base64 yields complete messages incrementally across arbitrary network boundaries", async (t) => {
+  const codec = parseSchema(schema)[1],
+    got = [];
+  let push;
+  const stream = new ReadableStream({
+    start(c) {
+      push = c;
+    },
+  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(stream, {
+        headers: { "Content-Type": "application/grpc-web-text+proto" },
+      }),
+  );
+  const first = Promise.withResolvers();
+  const response = sendGrpc({
+    endpoint,
+    payload: "{}",
+    codec,
+    streaming: true,
+    onMessage: (v) => {
+      got.push(JSON.parse(v));
+      first.resolve();
+    },
+  });
+  for (const ch of encode64(frame(codec.encode('{"name":"first"}'))))
+    push.enqueue(bytes(ch));
+  await first.promise;
+  assert.deepEqual(got, [{ name: "first" }]);
+  push.enqueue(
+    bytes(
+      encode64(frame(codec.encode('{"name":"second"}'))) + encode64(trailers),
+    ),
+  );
+  push.close();
+  const result = await response;
+  assert.equal(result.count, 2);
+  assert.equal(result.code, 0);
+  assert.equal(got[1].name, "second");
+});
+test("Server streaming accepts empty successful streams and enforces message limits", async (t) => {
+  let data = trailers;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(data, {
+        headers: { "Content-Type": "application/grpc-web+proto" },
+      }),
+  );
+  const invoke = () => sendGrpc({ endpoint, payload: "", streaming: true });
+  assert.equal((await invoke()).count, 0);
+  data = join(new Uint8Array(251 * 5), trailers);
+  await assert.rejects(invoke(), /250 messages/);
+});
 test("Protobuf binary request and response use big-endian frame lengths and trailer status", async (t) => {
   const payload = new Uint8Array([10, 3, 65, 66, 67]);
   t.mock.method(globalThis, "fetch", async (url, options) => {

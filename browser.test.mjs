@@ -131,6 +131,38 @@ try {
       .waitFor();
     await click(a, "Close");
   }
+  await tools("GraphQL Studio");
+  await a.locator(".graphPick").getByText("name", { exact: true }).click();
+  await click(a, "Build operation");
+  await click(a, "Validate operation");
+  await a.getByText(/Operation matches the schema/).waitFor();
+  await click(a, "Close");
+  await tools("gRPC-Web");
+  await a
+    .getByLabel(/Load a local .proto file/)
+    .setInputFiles({
+      name: "echo.proto",
+      mimeType: "text/plain",
+      buffer: Buffer.from(
+        'syntax="proto3";message Msg { string name=1; } service Echo{rpc Watch(Msg) returns(stream Msg);}',
+      ),
+    });
+  await a.getByLabel(/RPC method/).waitFor();
+  await click(a, "Close");
+  await tools("Performance");
+  await a.getByLabel("Virtual users").fill("2");
+  await a.getByLabel("Requests per user").fill("2");
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Start test");
+  await a.getByRole("dialog").getByText("PASS", { exact: true }).waitFor();
+  await click(a, "Close");
+  await tools("Scheduled checks");
+  await a.getByText("Preview workflow").click();
+  await a.locator("code").filter({ hasText: "RELAY_HEALTH_URL" }).waitFor();
+  await click(a, "Close");
+  console.log(
+    "GraphQL, proto import, performance run and workflow export passed",
+  );
   await tools("Vault");
   await a.getByLabel("Vault passphrase").fill("temporary-example-4");
   await a.getByLabel("Confirm passphrase").fill("temporary-example-4");
@@ -150,6 +182,8 @@ try {
   await tools("Spec Studio");
   await click(a, "From collection");
   await click(a, "Format JSON");
+  await a.getByText(/API governance ·/).click();
+  await a.getByLabel("Explicit security policy").uncheck();
   assert.ok(
     JSON.parse(await a.getByLabel("OpenAPI editor").inputValue()).paths[
       "/api/demo"
@@ -349,6 +383,36 @@ try {
   await click(a, "Close");
   await click(b, "Close");
   console.log("Live viewer comment and resolution passed");
+  await tools("Pull requests");
+  await click(a, "Fork collection");
+  await a.getByLabel("Pull request title").fill("Update a shared request");
+  await a
+    .locator(".reviews")
+    .getByLabel("name", { exact: true })
+    .fill("Reviewed request");
+  await click(a, "Open pull request");
+  await click(b, "Tools");
+  await b
+    .locator(".toolGrid button")
+    .filter({ hasText: "Pull requests" })
+    .click();
+  await b
+    .locator(".reviewEntry")
+    .filter({ hasText: "Update a shared request" })
+    .click();
+  await b.getByLabel("Review comment").fill("Reviewed by viewer");
+  await click(b, "Add review comment");
+  await a.getByText("Reviewed by viewer", { exact: true }).waitFor();
+  await click(b, "Close");
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Merge changes");
+  for (const page of [a, b])
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Request name"]')?.value ===
+        "Reviewed request",
+    );
+  console.log("Two-account review, merge and live update passed");
   await click(a, "Account");
   await click(a, "Log out");
   await click(a, "Log in / Register");

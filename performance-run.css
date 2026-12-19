@@ -1,0 +1,56 @@
+.relayPerf fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.relayPerf small {
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: normal;
+}
+.relayPerf progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.relayPerf .perfMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.perfMetrics div {
+  padding: 10px;
+  background: #f5f6fb;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.perfMetrics b {
+  font-size: 15px;
+  color: #202b3e;
+  margin-top: 6px;
+}
+.relayPerf .perfTrack {
+  flex: 1;
+  background: #eef0f6;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.perfTrack i {
+  height: 6px;
+  display: block;
+}
+.relayPerf .relayLog .row > span:last-child {
+  width: 62px;
+  text-align: right;
+}
+@media (max-width: 520px) {
+  .relayPerf .relayFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}

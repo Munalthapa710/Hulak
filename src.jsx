@@ -1,9 +1,17 @@
 import { Vault, useVault } from "./Vault.jsx";
+const GraphStudio = React.lazy(() => import("./GraphStudio.jsx"));
+const RpcStudio = React.lazy(() =>
+  import("./GrpcTool.jsx").then((m) => ({ default: m.GrpcTool })),
+);
+import { Reviews } from "./Reviews.jsx";
+import { Performance } from "./Performance.jsx";
+import { Schedule } from "./Schedule.jsx";
 import { buildVaultRequest } from "./vault.js";
 import { Channels } from "./Channels.jsx";
 import { TeamPanel } from "./TeamPanel.jsx";
-import { SpecStudio } from "./SpecStudio.jsx";
-import { GrpcTool } from "./GrpcTool.jsx";
+const SpecStudio = React.lazy(() =>
+  import("./SpecStudio.jsx").then((m) => ({ default: m.SpecStudio })),
+);
 import { CodeSamples as Snippet } from "./CodeSamples.jsx";
 import { DataRunner as Runner } from "./DataRunner.jsx";
 import { MessageSquare, Star } from "lucide-react";
@@ -400,7 +408,7 @@ function App({ user }) {
       G(false);
     }
   }
-  async function send(i, extraVars = {}) {
+  async function send(i, extraVars = {}, iteration = {}) {
     if (busy) return;
     B(true);
     O("Body");
@@ -412,7 +420,10 @@ function App({ user }) {
     );
     try {
       const baseVars = { ...values(rows, i.group, env), ...extraVars };
-      const pre = await runArmedScript(i, "pre", { variables: baseVars });
+      const pre = await runArmedScript(i, "pre", {
+        ...iteration,
+        variables: baseVars,
+      });
       const scriptVars = { ...baseVars, ...pre.variables };
       const [url, opts, usesVault, redact] = buildVaultRequest(
         vault,
@@ -470,6 +481,7 @@ function App({ user }) {
         headers: safeHeaders,
       });
       const after = await runArmedScript(i, "post", {
+        ...iteration,
         variables: scriptVars,
         response: {
           status: res.status,
@@ -1260,22 +1272,64 @@ function App({ user }) {
               />
             ) : modal === "Tools" ? (
               <ToolGrid choose={choose} />
+            ) : modal === "Pull requests" ? (
+              shared && !key && user ? (
+                <Reviews
+                  {...{ id, role, user, items, version, dirty, social }}
+                />
+              ) : (
+                <>
+                  <p>
+                    Open an account-based team workspace to fork a collection
+                    and review changes.
+                  </p>
+                  <button
+                    className="outline"
+                    onClick={() => M(user ? "Account" : "Share")}
+                  >
+                    {user ? "Open account" : "Team sharing"}
+                  </button>
+                </>
+              )
+            ) : modal === "Performance" ? (
+              <Performance r={r} />
+            ) : modal === "Scheduled checks" ? (
+              <Schedule r={r} />
+            ) : modal === "GraphQL Studio" ? (
+              <React.Suspense fallback={<p>Loading schema editor…</p>}>
+                <GraphStudio
+                  r={r}
+                  result={result}
+                  view={view || saving}
+                  add={(item) => {
+                    if (view || saving) return;
+                    update([...items, item]);
+                    open(item);
+                    T("Body");
+                    M("");
+                  }}
+                />
+              </React.Suspense>
             ) : modal === "Vault" ? (
               <Vault storageKey={varKey} {...{ vault, setVault }} />
             ) : modal === "Spec Studio" ? (
-              <SpecStudio
-                {...{ items, r, result, view }}
-                storageKey={varKey}
-                onImport={(list) => {
-                  if (!view && list.length) {
-                    update([...items, ...list]);
-                    open(list[0]);
-                    M("");
-                  }
-                }}
-              />
+              <React.Suspense fallback={<p>Loading specification editor…</p>}>
+                <SpecStudio
+                  {...{ items, r, result, view }}
+                  storageKey={varKey}
+                  onImport={(list) => {
+                    if (!view && list.length) {
+                      update([...items, ...list]);
+                      open(list[0]);
+                      M("");
+                    }
+                  }}
+                />
+              </React.Suspense>
             ) : modal === "gRPC-Web" ? (
-              <GrpcTool />
+              <React.Suspense fallback={<p>Loading protocol editor…</p>}>
+                <RpcStudio />
+              </React.Suspense>
             ) : ["MQTT", "SSE", "Socket.IO"].includes(modal) ? (
               <Channels kind={modal} />
             ) : ["Collaboration", "Members"].includes(modal) &&

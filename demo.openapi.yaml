@@ -1,0 +1,52 @@
+openapi: 3.1.0
+info:
+  title: Relay demonstration API
+  version: 1.0.0
+servers:
+  - url: /
+security: []
+paths:
+  /api/demo:
+    get:
+      operationId: listDemoRecords
+      summary: Read sample users or projects
+      tags: [Demo]
+      parameters:
+        - name: resource
+          in: query
+          schema: {type: string, enum: [users, projects]}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1}
+        - name: id
+          in: query
+          schema: {type: integer}
+      responses:
+        '200':
+          description: User list, single user, empty result or project list
+          content:
+            application/json:
+              schema: {type: object}
+        default:
+          description: The hosting platform could not serve the request
+    post:
+      operationId: echoDemoRecord
+      summary: Echo a sample request without persisting it
+      tags: [Demo]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '201':
+          description: The received JSON and method
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [method, received]
+                properties:
+                  method: {type: string, enum: [POST]}
+                  received: {}
+        default:
+          description: The request could not be processed

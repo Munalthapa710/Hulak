@@ -1,0 +1,254 @@
+import React, { useMemo, useState } from "react";
+import {
+  readGraph,
+  selectable,
+  operation,
+  verifyGraph,
+} from "./graph-schema.js";
+import { make } from "./core.js";
+const demo =
+  "type Query { user(id: ID!): User, users: [User!]! }\ntype User { id: ID!, name: String!, email: String }";
+export default function GraphStudio({ r, view, add, result }) {
+  const [text, S] = useState(demo),
+    [kind, K] = useState("query"),
+    [name, N] = useState(""),
+    [picked, P] = useState([]),
+    [query, Q] = useState(""),
+    [vars, V] = useState("{}"),
+    [msg, M] = useState(""),
+    [error, E] = useState(""),
+    [url, U] = useState(r.bodyMode === "graphql" ? r.url : "");
+  const { schema, issue } = useMemo(() => {
+    try {
+      return { schema: readGraph(text) };
+    } catch (e) {
+      return { issue: e.message };
+    }
+  }, [text]);
+  const roots = {
+    query: schema?.getQueryType(),
+    mutation: schema?.getMutationType(),
+  };
+  const fields = Object.values(roots[kind]?.getFields() || {});
+  const field = fields.find((f) => f.name === name) || fields[0],
+    names = field ? selectable(field) : [];
+  function clear() {
+    M("");
+    E("");
+  }
+  function reset() {
+    K("query");
+    N("");
+    P([]);
+    clear();
+  }
+  function validate(create) {
+    clear();
+    try {
+      const formatted = verifyGraph(schema, query);
+      const variables = JSON.parse(vars);
+      if (
+        !variables ||
+        typeof variables !== "object" ||
+        Array.isArray(variables)
+      )
+        throw Error("Use a JSON object for variables.");
+      Q(formatted);
+      if (create) {
+        if (!url.trim()) throw Error("Enter an endpoint or URL template.");
+        add({
+          ...make(
+            "GraphQL · " + (field?.name || "operation"),
+            r.group,
+            "POST",
+            url.trim(),
+            JSON.stringify({ query: formatted, variables }),
+          ),
+          bodyMode: "graphql",
+        });
+      } else
+        M(
+          "Operation matches the schema. Variable values are checked by the server.",
+        );
+    } catch (e) {
+      E(e.message);
+    }
+  }
+  return (
+    <div className="relayPanel">
+      <p>
+        Paste SDL or an introspection JSON response. The example is local.
+        Creating a request does not send it.
+      </p>
+      {result?.raw && (
+        <button
+          className="outline"
+          onClick={() => {
+            try {
+              readGraph(result.raw);
+              S(result.raw);
+              reset();
+              U(r.url);
+              M("Loaded schema from the current response.");
+            } catch {
+              E(
+                "The latest response must be a valid SDL or introspection document under 300 KB.",
+              );
+            }
+          }}
+        >
+          Use response as schema
+        </button>
+      )}
+      <label>
+        GraphQL schema
+        <textarea
+          spellCheck={false}
+          maxLength={300000}
+          value={text}
+          onChange={(e) => {
+            S(e.target.value);
+            reset();
+          }}
+        />
+      </label>
+      <input
+        aria-label="Open schema file"
+        type="file"
+        accept=".graphql,.gql,.graphqls,.json"
+        onChange={async (e) => {
+          const f = e.target.files[0];
+          if (!f) return;
+          try {
+            if (f.size > 300000) throw Error("Use a schema under 300 KB.");
+            S(await f.text());
+            reset();
+          } catch (e) {
+            E(e.message);
+          }
+        }}
+      />
+      {issue && <p role="alert">{issue}</p>}
+      {schema && (
+        <>
+          <div className="relayFields">
+            <label>
+              Operation
+              <select
+                value={kind}
+                onChange={(e) => {
+                  K(e.target.value);
+                  N("");
+                  P([]);
+                  clear();
+                }}
+              >
+                <option value="query">Query</option>
+                <option value="mutation" disabled={!roots.mutation}>
+                  Mutation
+                </option>
+              </select>
+            </label>
+            <label>
+              Root field
+              <select
+                value={field?.name || ""}
+                onChange={(e) => {
+                  N(e.target.value);
+                  P([]);
+                  clear();
+                }}
+              >
+                {fields.map((f) => (
+                  <option key={f.name} value={f.name}>
+                    {f.name} → {String(f.type)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              disabled={!field}
+              className="outline"
+              onClick={() => {
+                const doc = operation(kind, field, picked);
+                Q(doc.query);
+                V(JSON.stringify(doc.variables, null, 2));
+                clear();
+              }}
+            >
+              Build operation
+            </button>
+          </div>
+          {field?.description && <small>{field.description}</small>}
+          <div className="graphPick">
+            {names.map((n) => (
+              <button
+                key={n}
+                aria-pressed={picked.includes(n)}
+                className={picked.includes(n) ? "on" : "outline"}
+                onClick={() =>
+                  P(
+                    picked.includes(n)
+                      ? picked.filter((k) => k !== n)
+                      : [...picked, n],
+                  )
+                }
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <small>
+        Choose scalar fields, then build. Edit nested selections below and
+        replace required null placeholders before sending.
+      </small>
+      <label>
+        Operation document
+        <textarea
+          value={query}
+          maxLength={100000}
+          onChange={(e) => {
+            Q(e.target.value);
+            clear();
+          }}
+        />
+      </label>
+      <label>
+        Variables JSON
+        <textarea
+          value={vars}
+          onChange={(e) => {
+            V(e.target.value);
+            clear();
+          }}
+        />
+      </label>
+      <label>
+        GraphQL endpoint
+        <input
+          value={url}
+          placeholder="{{baseurl}}/graphql"
+          onChange={(e) => U(e.target.value)}
+        />
+      </label>
+      <div className="row">
+        <button disabled={!schema || !query} onClick={() => validate(false)}>
+          Validate operation
+        </button>
+        {!view && (
+          <button
+            className="primary"
+            disabled={!schema || !query}
+            onClick={() => validate(true)}
+          >
+            Create POST request
+          </button>
+        )}
+      </div>
+      {msg && <p role="status">{msg}</p>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}

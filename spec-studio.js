@@ -6,7 +6,7 @@ const own = (v, k) => v != null && Object.hasOwn(v, k);
 const text = (v) => typeof v === "string" && v.trim();
 const verbs = methods.map((m) => m.toLowerCase());
 const limit = 500000;
-function localRef(doc, v) {
+export function localRef(doc, v) {
   const seen = new Set();
   while (record(v) && own(v, "$ref")) {
     const ref = v.$ref;

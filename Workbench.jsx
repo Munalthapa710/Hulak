@@ -17,6 +17,11 @@ import {
   ShieldCheck,
   Sparkles,
   Copy,
+  GitPullRequest,
+  Gauge,
+  CalendarClock,
+  ListTree,
+  Search,
   ArrowUpRight,
 } from "lucide-react";
 import { request } from "./Account.jsx";
@@ -34,23 +39,44 @@ export const tools = [
   ["SSE", Rss, "Inspect server-sent events"],
   ["Socket.IO", Cable, "Emit and listen for events"],
   ["MQTT", Antenna, "Publish and subscribe to topics"],
-  ["gRPC-Web", Workflow, "Call unary RPC methods"],
+  ["gRPC-Web", Workflow, "Use protobuf and streaming RPCs"],
+  ["GraphQL Studio", ListTree, "Explore a schema and build operations"],
+  ["Performance", Gauge, "Measure local API latency under load"],
+  ["Pull requests", GitPullRequest, "Review and merge team changes"],
+  ["Scheduled checks", CalendarClock, "Export a GitHub Actions health check"],
   ["AI Assistant", Sparkles, "Explain errors and plan tests"],
 ];
 export function ToolGrid({ choose }) {
+  const [query, F] = useState("");
+  const visible = tools.filter(([title, , text]) =>
+    (title + " " + text).toLowerCase().includes(query.toLowerCase().trim()),
+  );
   return (
-    <div className="toolGrid">
-      {tools.map(([title, Icon, text]) => (
-        <button key={title} onClick={() => choose(title)}>
-          <Icon />
-          <span>
-            <b>{title}</b>
-            <small>{text}</small>
-          </span>
-          <ArrowUpRight />
-        </button>
-      ))}
-    </div>
+    <>
+      <label className="search">
+        <Search />
+        <input
+          aria-label="Filter tools"
+          placeholder="Find a tool…"
+          value={query}
+          onChange={(e) => F(e.target.value)}
+        />
+        <small>{visible.length} tools</small>
+      </label>
+      {!visible.length && <p>No matching tools.</p>}
+      <div className="toolGrid">
+        {visible.map(([title, Icon, text]) => (
+          <button key={title} onClick={() => choose(title)}>
+            <Icon />
+            <span>
+              <b>{title}</b>
+              <small>{text}</small>
+            </span>
+            <ArrowUpRight />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 export function Mocks({ user, copy, login }) {

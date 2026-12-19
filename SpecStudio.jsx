@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from "react";
+import { Governance } from "./Governance.jsx";
 import { Download, Upload, Save, FileCode2 } from "lucide-react";
 import { fromOpenApi } from "./openapi.js";
 import {
@@ -225,6 +226,7 @@ export function SpecStudio({ items, r, result, onImport, view, storageKey }) {
         onChange={(e) => replace(e.target.value)}
         maxLength={500000}
       />
+      {spec && !errors.length && <Governance spec={spec} />}
       {!!(errors.length || warnings.length) && (
         <div className="spec-issues">
           {[...errors, ...warnings].slice(0, 25).map((message, i) => (

@@ -1,4 +1,4 @@
-// Unary gRPC-Web, per grpc/grpc doc/PROTOCOL-WEB.md. The protocol body is a
+// gRPC-Web, per grpc/grpc doc/PROTOCOL-WEB.md. The protocol body is a
 // sequence of flag + uint32 big-endian length + message/trailer payload.
 const encoder = new TextEncoder();
 const maxRequest = 1024 * 1024;
@@ -87,73 +87,116 @@ function parseTrailers(bytes) {
     throw Error("Expected a single grpc-status trailer.");
   return Object.fromEntries(entries);
 }
-export function decodeUnary(bytes, format, headers = new Headers()) {
-  if (bytes.length > maxResponse) throw Error("Response exceeds 2 MB.");
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let payload,
-    trailers,
-    offset = 0;
-  while (offset < bytes.length) {
-    if (trailers) throw Error("gRPC trailers must be the last frame.");
-    if (bytes.length - offset < 5) throw Error("Incomplete gRPC frame header.");
-    const flag = bytes[offset],
-      length = view.getUint32(offset + 1, false);
-    offset += 5;
-    if (flag === 1 || flag === 129)
-      throw Error("Compressed gRPC frames are not supported.");
-    if (flag !== 0 && flag !== 128) throw Error("Unknown gRPC frame flags.");
-    if (length > bytes.length - offset)
-      throw Error("Incomplete gRPC frame body.");
-    const data = bytes.subarray(offset, offset + length);
-    if (flag === 128) trailers = parseTrailers(data);
-    else if (payload !== undefined)
-      throw Error("This tool only supports unary responses.");
-    else payload = data;
-    offset += length;
+function frameReader(format, headers, { streaming, onMessage, codec } = {}) {
+  const bytes = new Uint8Array(maxResponse),
+    view = new DataView(bytes.buffer);
+  let trailers,
+    offset = 0,
+    size = 0,
+    count = 0,
+    body = "",
+    rendered = 0;
+  function push(chunk) {
+    if (size + chunk.length > maxResponse)
+      throw Error("Response exceeds 2 MB.");
+    bytes.set(chunk, size);
+    size += chunk.length;
+    while (offset < size) {
+      if (trailers) throw Error("gRPC trailers must be the last frame.");
+      if (size - offset < 5) return;
+      const flag = bytes[offset],
+        length = view.getUint32(offset + 1, false);
+      if (flag === 1 || flag === 129)
+        throw Error("Compressed gRPC frames are not supported.");
+      if (flag !== 0 && flag !== 128) throw Error("Unknown gRPC frame flags.");
+      if (length > maxResponse - offset - 5)
+        throw Error("Response exceeds 2 MB.");
+      if (length > size - offset - 5) return;
+      offset += 5;
+      const data = bytes.subarray(offset, offset + length);
+      if (flag === 128) trailers = parseTrailers(data);
+      else {
+        if (count && !streaming)
+          throw Error("Multiple messages received. Select server streaming.");
+        if (++count > 250) throw Error("Stream exceeds 250 messages.");
+        body =
+          codec && format === "proto"
+            ? codec.decode(data)
+            : decodeMessage(data, format);
+        rendered += body.length;
+        if (rendered > 4 * maxRequest)
+          throw Error("Decoded messages exceed the preview limit.");
+        if (streaming) onMessage?.(body, count);
+      }
+      offset += length;
+    }
   }
-  if (!trailers && bytes.length === 0 && headers.has("grpc-status"))
-    trailers = Object.fromEntries(
-      [...headers].filter(([k]) => k.startsWith("grpc-")),
-    );
-  const status = trailers?.["grpc-status"];
-  if (!/^\d+$/.test(status))
-    throw Error(
-      "Missing or invalid grpc-status. For a headers-only response, expose grpc-status through CORS.",
-    );
-  const code = Number(status);
-  if (code === 0 && payload === undefined)
-    throw Error("Successful unary response is missing its message frame.");
-  let message = trailers["grpc-message"] || "";
-  try {
-    message = decodeURIComponent(message);
-  } catch {}
-  return {
-    code,
-    label: statuses[code] || "UNKNOWN",
-    message,
-    trailers,
-    body: decodeMessage(payload, format),
-    format,
-    hasPayload: payload !== undefined,
-  };
+  function finish() {
+    if (size !== offset) throw Error("Incomplete gRPC frame.");
+    if (!trailers && size === 0 && headers.has("grpc-status"))
+      trailers = Object.fromEntries(
+        [...headers].filter(([k]) => k.startsWith("grpc-")),
+      );
+    const status = trailers?.["grpc-status"];
+    if (!/^\d+$/.test(status))
+      throw Error(
+        "Missing or invalid grpc-status. For a headers-only response, expose grpc-status through CORS.",
+      );
+    const code = Number(status);
+    if (code === 0 && !count && !streaming)
+      throw Error("Successful unary response is missing its message frame.");
+    let message = trailers["grpc-message"] || "";
+    try {
+      message = decodeURIComponent(message);
+    } catch {}
+    return {
+      code,
+      label: statuses[code] || "UNKNOWN",
+      message,
+      trailers,
+      body,
+      count,
+      format: codec ? "json" : format,
+      hasPayload: count > 0,
+    };
+  }
+  return { push, finish };
 }
 
-async function boundedBytes(response) {
-  if (!response.body) return new Uint8Array();
+export function decodeUnary(bytes, format, headers = new Headers()) {
+  const parser = frameReader(format, headers);
+  parser.push(bytes);
+  return parser.finish();
+}
+
+async function readFrames(response, format, textMode, options) {
+  const parser = frameReader(format, response.headers, options);
+  if (!response.body) return { ...parser.finish(), bytes: 0 };
   const reader = response.body.getReader();
-  let size = 0;
-  const output = new Uint8Array(maxResponse);
+  let size = 0,
+    carry = "";
+  const decoder = new TextDecoder();
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) return output.subarray(0, size);
+      if (done) {
+        if (carry) parser.push(decode64(carry, true));
+        return { ...parser.finish(), bytes: size };
+      }
       if (size + value.byteLength > maxResponse) {
-        await reader.cancel();
         throw Error("Response exceeds 2 MB.");
       }
-      output.set(value, size);
       size += value.byteLength;
+      if (textMode) {
+        const text = carry + decoder.decode(value).replace(/[\r\n\t ]/g, "");
+        const end = text.length - (text.length % 4);
+        carry = text.slice(end);
+        if (end) parser.push(decode64(text.slice(0, end), true));
+      } else parser.push(value);
     }
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
   } finally {
     reader.releaseLock();
   }
@@ -182,8 +225,17 @@ function metadataHeaders(text) {
   return headers;
 }
 
-export async function sendUnary(
-  { endpoint, payload, metadata = "", format = "proto", textMode = false },
+export async function sendGrpc(
+  {
+    endpoint,
+    payload,
+    metadata = "",
+    format = "proto",
+    textMode = false,
+    streaming = false,
+    onMessage,
+    codec,
+  },
   signal,
 ) {
   let url;
@@ -207,7 +259,8 @@ export async function sendUnary(
     throw Error("Unsupported message format.");
   if (payload.length > 2 * maxRequest) throw Error("Request exceeds 1 MB.");
   let bytes;
-  if (format === "json") {
+  if (codec) bytes = codec.encode(payload);
+  else if (format === "json") {
     try {
       JSON.parse(payload);
     } catch {
@@ -248,10 +301,11 @@ export async function sendUnary(
         ". Expected a gRPC-Web response. Check the method URL and server protocol.",
     );
   }
-  const raw = await boundedBytes(response);
-  const data = match[1] ? decode64(new TextDecoder().decode(raw), true) : raw;
-  return {
-    ...decodeUnary(data, match[2]?.toLowerCase() || "proto", response.headers),
-    bytes: raw.length,
-  };
+  return readFrames(response, match[2]?.toLowerCase() || "proto", !!match[1], {
+    streaming,
+    onMessage,
+    codec,
+  });
 }
+export const sendUnary = (opts, signal) =>
+  sendGrpc({ ...opts, streaming: false }, signal);
