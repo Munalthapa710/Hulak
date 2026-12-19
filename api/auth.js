@@ -35,7 +35,12 @@ export default endpoint(async (req, res) => {
       const config = (await import("../lib/sso.js")).settings();
       sso = !!config && new URL(config.origin).host === req.headers.host;
     }
-    return res.json({ user: info((await session(req))?.data), sso });
+    return res.json({
+      user: info((await session(req))?.data),
+      sso,
+      google:
+        sso && process.env.RELAY_OIDC_ISSUER === "https://accounts.google.com",
+    });
   }
   check(req.method === "POST", 405, "POST required");
   const { action, password } = req.body || {};

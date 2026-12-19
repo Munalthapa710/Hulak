@@ -1,5 +1,99 @@
 import * as chai from "chai";
 import { Validator } from "@cfworker/json-schema";
+import _ from "lodash";
+import moment from "moment";
+import * as uuid from "uuid";
+import Papa from "papaparse";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
+
+function csv(text, opts = {}) {
+  const header = opts.columns === true;
+  const result = Papa.parse(String(text), {
+    header,
+    delimiter: opts.delimiter || ",",
+    quoteChar: opts.quote || '"',
+    skipEmptyLines: !!opts.skip_empty_lines,
+    transform: (v) => (opts.trim ? v.trim() : v),
+  });
+  if (result.errors.length) throw Error(result.errors[0].message);
+  if (Array.isArray(opts.columns))
+    return result.data.map((row) =>
+      Object.fromEntries(opts.columns.map((k, i) => [k, row[i]])),
+    );
+  return result.data;
+}
+function xml(text, opts = {}) {
+  const input = String(text);
+  if (
+    /<!DOCTYPE|<!ENTITY/i.test(input) ||
+    input.length > 262144 ||
+    XMLValidator.validate(input) !== true
+  )
+    throw Error("Use a valid XML document under 256 KB without DTDs.");
+  const doc = new XMLParser({
+    ignoreAttributes: !!opts.ignoreAttrs,
+    attributesGroupName: opts.attrkey || "$",
+    attributeNamePrefix: "",
+    textNodeName: opts.charkey || "_",
+    parseTagValue: false,
+    parseAttributeValue: false,
+    ignoreDeclaration: true,
+    trimValues: !!opts.trim,
+    isArray: (name, path, leaf, attribute) =>
+      !attribute && opts.explicitArray !== false && path.includes("."),
+  }).parse(input);
+  return opts.explicitRoot === false ? Object.values(doc)[0] : doc;
+}
+const xml2js = {
+  parseStringPromise: async (text, opts) => xml(text, opts),
+  parseString(text, opts, callback) {
+    if (typeof opts === "function") {
+      callback = opts;
+      opts = {};
+    }
+    let data;
+    try {
+      data = xml(text, opts);
+    } catch (e) {
+      return callback(e);
+    }
+    return callback(null, data);
+  },
+};
+
+// Explicit imports only. Never resolve a module URL supplied by a script.
+const packages = new Map([
+  ["chai", chai],
+  ["assert", chai.assert],
+  ["lodash", _],
+  ["moment", moment],
+  ["uuid", uuid],
+  ["papaparse", Papa],
+  ["csv-parse/lib/sync", csv],
+  ["xml2js", xml2js],
+]);
+function bundled(name) {
+  const key = String(name).replace(/^npm:/, "");
+  if (packages.has(key)) return packages.get(key);
+  throw Error(
+    "Package unavailable in the offline sandbox: " + String(name).slice(0, 80),
+  );
+}
+function dynamic(name) {
+  switch (name) {
+    case "$timestamp":
+      return String(Math.floor(Date.now() / 1000));
+    case "$isoTimestamp":
+      return new Date().toISOString();
+    case "$guid":
+    case "$randomUUID":
+      return uuid.v4();
+    case "$randomInt":
+      return String(Math.floor(Math.random() * 1001));
+    default:
+      return undefined;
+  }
+}
 
 function dict(input) {
   return Object.assign(Object.create(null), input);
@@ -31,25 +125,47 @@ function scope(initial, changes, readonly = false) {
   api.replaceIn = (value) =>
     String(value).replace(
       /\{\{\s*([-$a-zA-Z0-9_.]+)\s*\}\}/g,
-      (all, k) => api.get(k) ?? all,
+      (all, k) => api.get(k) ?? dynamic(k) ?? all,
     );
   return api;
 }
 function headerList(input, mutable) {
   const list = [];
   function add(entry) {
+    if (typeof entry === "string") {
+      const idx = entry.indexOf(":");
+      if (idx < 1) throw Error("Invalid header");
+      entry = {
+        key: entry.slice(0, idx).trim(),
+        value: entry.slice(idx + 1).trim(),
+      };
+    }
     const { key, value } = entry;
-    if (!/^[\w-]+$/.test(key) || /[\r\n]/.test(value))
+    if (
+      typeof key !== "string" ||
+      !/^[\w-]+$/.test(key) ||
+      /[\r\n]/.test(value)
+    )
       throw Error("Invalid header");
     list.push({ key: String(key), value: String(value) });
   }
-  for (const [key, value] of Object.entries(input || {})) add({ key, value });
+  if (Array.isArray(input)) {
+    for (const row of input) if (!row.disabled) add(row);
+  } else
+    for (const [key, value] of Object.entries(input || {})) add({ key, value });
   const same = (k, name) => k.toLowerCase() === String(name).toLowerCase();
   const api = {
     all: () => list.map((x) => ({ ...x })),
     get: (k) => list.find((x) => same(x.key, k))?.value,
     has: (k) => list.some((x) => same(x.key, k)),
     each: (fn) => api.all().forEach(fn),
+    map: (fn) => api.all().map(fn),
+    filter: (fn) => api.all().filter(fn),
+    find: (fn) => api.all().find(fn),
+    idx: (i) => api.all()[i],
+    one: (k) => api.all().find((x) => same(x.key, k)),
+    toJSON: () => api.all(),
+    toString: () => list.map((x) => x.key + ": " + x.value).join("\r\n"),
     toObject: () => Object.fromEntries(list.map((x) => [x.key, x.value])),
     count: () => list.length,
   };
@@ -59,16 +175,62 @@ function headerList(input, mutable) {
         if (same(list[i].key, k)) list.splice(i, 1);
     };
     api.add = add;
+    api.clear = () => {
+      list.length = 0;
+    };
+    api.append = (rows) => rows.forEach(add);
     api.upsert = (x) => {
-      api.remove(x.key);
+      api.remove(typeof x === "string" ? x.split(":")[0].trim() : x.key);
       add(x);
     };
   }
   return api;
 }
+function urlView(input) {
+  const raw = String(input || "");
+  const match = raw.match(
+    /^(?:([A-Za-z][\w+.-]*):\/\/)?([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/,
+  );
+  const [, protocol, authority = "", path = "", search = "", hash] =
+    match || [];
+  const host = authority.replace(/^.*@/, "").replace(/:\d+$/, "");
+  const port = authority.match(/:(\d+)$/)?.[1];
+  const entries = Array.from(new URLSearchParams(search), ([key, value]) => ({
+    key,
+    value,
+  }));
+  const query = {
+    get: (k) => entries.find((x) => x.key === k)?.value,
+    has: (k) => entries.some((x) => x.key === k),
+    all: () => entries.map((x) => ({ ...x })),
+    each: (fn) => query.all().forEach(fn),
+    count: () => entries.length,
+    toObject: () => Object.fromEntries(entries.map((x) => [x.key, x.value])),
+    toString: () => search,
+    toJSON: () => query.all(),
+  };
+  return Object.freeze({
+    raw,
+    protocol,
+    host: host.split("."),
+    port,
+    path: path.replace(/^\//, "").split("/").filter(Boolean),
+    hash,
+    query,
+    getHost: () => host,
+    getRemote: () => authority,
+    getPath: () => path || "/",
+    getQueryString: () => search,
+    getPathWithQuery: () => (path || "/") + (search ? "?" + search : ""),
+    toString: () => raw,
+    toJSON: () => raw,
+    valueOf: () => raw,
+  });
+}
 function response(r) {
   if (!r) return undefined;
   const headers = headerList(r.headers, false);
+  const encoded = new TextEncoder();
   const data = {
     code: r.status,
     status: r.statusText,
@@ -76,7 +238,20 @@ function response(r) {
     headers,
     text: () => r.raw,
     json: () => JSON.parse(r.raw),
-    size: () => ({ body: new TextEncoder().encode(r.raw).length }),
+    size: () => {
+      const body = encoded.encode(r.raw).length,
+        header = encoded.encode(headers.toString()).length;
+      return { body, header, total: body + header };
+    },
+    getResponseSize: () => data.size().body,
+    getResponseHeader: (key) => headers.get(key),
+    toJSON: () => ({
+      code: r.status,
+      status: r.statusText,
+      responseTime: r.time,
+      header: headers.all(),
+      body: r.raw,
+    }),
   };
   function assertions(negative) {
     function expect(v) {
@@ -104,30 +279,41 @@ function response(r) {
       forbidden: 403,
       notFound: 404,
       conflict: 409,
+      notModified: 304,
+      unprocessableEntity: 422,
+      tooManyRequests: 429,
+      badGateway: 502,
+      serviceUnavailable: 503,
       internalServerError: 500,
     })) {
       Object.defineProperty(be, label, {
         get: () => expect(r.status).equal(code),
       });
     }
-    Object.defineProperty(be, "json", {
-      get: () => expect(data.json).not.throw(),
-    });
+    const checkJson = () =>
+      negative
+        ? chai.expect(data.json).to.throw()
+        : chai.expect(data.json).not.to.throw();
+    Object.defineProperty(be, "json", { get: checkJson });
     const have = {
       status: (code) =>
         expect(typeof code === "number" ? r.status : r.statusText).equal(code),
       header: (k, ...args) =>
         args.length
-          ? expect(headers.get(k)).equal(args[0])
+          ? args[0] instanceof RegExp
+            ? expect(headers.get(k)).match(args[0])
+            : expect(headers.get(k)).equal(args[0])
           : expect(headers.has(k)).true,
       body: (...args) =>
         args.length
-          ? expect(r.raw).equal(args[0])
+          ? args[0] instanceof RegExp
+            ? expect(r.raw).match(args[0])
+            : expect(r.raw).equal(args[0])
           : expect(Boolean(r.raw)).true,
       jsonBody: (...args) =>
         args.length
           ? expect(data.json()).deep.nested.property(...args)
-          : expect(data.json).not.throw(),
+          : checkJson(),
       jsonSchema: (schema, options = {}) => {
         const version = String(schema?.$schema || "");
         const draft = version.includes("2020-12")
@@ -156,7 +342,7 @@ function response(r) {
   return data;
 }
 
-export function create(data) {
+export function create(data, network) {
   const changes = { Global: dict(), Collection: dict(), Environment: dict() },
     variables = dict(),
     tests = [],
@@ -190,6 +376,59 @@ export function create(data) {
   const pre = data.eventName === "prerequest";
   const headers = headerList(data.request?.headers, pre);
   let activeIndex;
+  function dispatch(kind, input, variables, callback) {
+    const job = Promise.resolve().then(async () => {
+      if (typeof network !== "function")
+        throw Error("Request broker unavailable.");
+      if (
+        kind === "sendRequest" &&
+        input !== null &&
+        typeof input === "object"
+      ) {
+        if (typeof input.getPath === "function") input = input.toString();
+        else if (input === request)
+          input = {
+            url: input.url.toString(),
+            method: input.method,
+            header: headers.all(),
+            body: input.body?.raw,
+          };
+        else if (typeof input.url?.getPath === "function")
+          input = { ...input, url: input.url.toString() };
+      }
+      const result = await network(kind, input, {
+        ...vars.toObject(),
+        ...variables,
+      });
+      return result === null ? null : response(result);
+    });
+    if (typeof callback !== "function") {
+      // Allow a caller's .then() to register assertions before finish resolves.
+      pending.push(job.catch(() => {}));
+      return job;
+    }
+    pending.push(
+      job.then(
+        (value) => callback(null, value),
+        (error) => callback(error, undefined),
+      ),
+    );
+  }
+  const request = Object.freeze({
+    ...data.request,
+    url: urlView(data.request?.url),
+    headers,
+    getHeaders: () => headers.toObject(),
+    getHeader: (k) => headers.get(k),
+    ...(pre
+      ? {
+          addHeader: headers.add,
+          removeHeader: headers.remove,
+          upsertHeader: headers.upsert,
+        }
+      : {}),
+    toJSON: () => ({ ...data.request, header: headers.all() }),
+  });
   const pm = {
     variables: vars,
     environment,
@@ -203,13 +442,12 @@ export function create(data) {
       iteration: data.iteration ?? 0,
       iterationCount: data.iterationCount ?? 1,
     }),
-    request: Object.freeze({ ...data.request, headers }),
+    request,
     response: response(data.response),
     expect: chai.expect,
-    require: (name) => {
-      if (name === "chai") return chai;
-      throw Error("Only bundled Chai is available offline.");
-    },
+    require: bundled,
+    sendRequest: (input, callback) =>
+      dispatch("sendRequest", input, {}, callback),
     test(name, fn) {
       if (tests.length >= 50) throw Error("Maximum 50 tests");
       const t = { name: String(name), pass: true };
@@ -244,6 +482,13 @@ export function create(data) {
   let skip = false,
     next;
   pm.execution = {
+    runRequest(id, options = {}, callback) {
+      if (typeof options === "function") {
+        callback = options;
+        options = {};
+      }
+      return dispatch("runRequest", id, options?.variables || {}, callback);
+    },
     location: { current: pm.info.requestName },
     setNextRequest(target) {
       if (
@@ -259,6 +504,43 @@ export function create(data) {
       throw stop;
     },
   };
+  const legacyTests = dict();
+  const postman = Object.freeze({
+    setNextRequest: pm.execution.setNextRequest,
+    getEnvironmentVariable: environment.get,
+    setEnvironmentVariable: environment.set,
+    clearEnvironmentVariable: environment.unset,
+    clearEnvironmentVariables: environment.clear,
+    getGlobalVariable: globals.get,
+    setGlobalVariable: globals.set,
+    clearGlobalVariable: globals.unset,
+    clearGlobalVariables: globals.clear,
+    getResponseHeader: (key) => pm.response?.headers.get(key),
+    replaceIn: vars.replaceIn,
+  });
+  const legacy = {
+    _: _,
+    responseBody: data.response?.raw,
+    responseTime: data.response?.time,
+    responseHeaders: pm.response?.headers.toObject(),
+    responseCode: pm.response
+      ? {
+          code: pm.response.code,
+          name: pm.response.status,
+          detail: pm.response.status,
+        }
+      : undefined,
+    environment: environment.toObject(),
+    globals: globals.toObject(),
+    request: {
+      ...data.request,
+      url: String(request.url),
+      headers: headers.toObject(),
+      data: request.body?.raw,
+    },
+    data: row.toObject(),
+    iteration: pm.info.iteration,
+  };
   const log = (...args) => {
     if (logs.length < 50)
       logs.push(
@@ -270,10 +552,17 @@ export function create(data) {
   };
   return {
     pm,
+    legacy,
+    postman,
+    tests: legacyTests,
     stop,
     console: { log, info: log, warn: log, error: log, debug: log },
     async finish() {
       for (const job of pending) await job;
+      for (const [name, result] of Object.entries(legacyTests)) {
+        if (tests.length >= 50) throw Error("Maximum 50 tests");
+        tests.push({ name, pass: !!result });
+      }
       return {
         tests,
         logs,

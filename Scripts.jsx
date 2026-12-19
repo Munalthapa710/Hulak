@@ -5,7 +5,7 @@ const snippets = {
   pre: 'pm.variables.set("requestId", crypto.randomUUID());',
   post: 'pm.test("Successful response", () => {\n  pm.response.to.have.status(200);\n});',
 };
-export function Scripts({ r, change, view }) {
+export function Scripts({ r, change, view, copy }) {
   const [phase, set] = useState("pre");
   const [, refresh] = useState(0);
   const source = sourceFor(r, phase);
@@ -68,15 +68,28 @@ export function Scripts({ r, change, view }) {
         maxLength={20000}
         onChange={(e) => edit(e.target.value)}
       />
+      <div className="relay-script-row">
+        <button className="outline" onClick={() => copy(r.id)}>
+          Copy request ID
+        </button>
+        <button
+          onClick={() =>
+            copy("await pm.execution.runRequest(" + JSON.stringify(r.id) + ");")
+          }
+        >
+          Copy runRequest snippet
+        </button>
+      </div>
       <p>
         Review before enabling. Saved scripts are visible to teammates. Use Chai
         assertions, JSON Schema, pm.test, pm.iterationData and pm.info. Use
         pm.variables for the current run and pm.environment,
         pm.collectionVariables or pm.globals for private session changes.
-        Pre-request scripts can edit headers or skip a send.
-        pm.execution.setNextRequest selects a later request or null. Approval
-        covers one execution. No networking or remote packages. Limit 1.5
-        seconds.
+        Pre-request scripts can edit headers or skip a send. Approve a script
+        once here or review scripts for one collection run. The runner can opt
+        into bounded repeats. Each pm.sendRequest or pm.execution.runRequest
+        needs separate approval. Saved requests use their ID and omit inherited
+        authorization and child scripts. Only bundled packages are available.
       </p>
     </div>
   );

@@ -213,3 +213,31 @@ test("OIDC authorization code, verified identity, session binding and password l
   assert.equal(await acct.finish(), "/?sso=success");
   assert.equal((await acct.call(auth, "GET")).data.user.ssoLinked, true);
 });
+
+test("Google login offers the account selector and only identity scopes on the configured host", async (t) => {
+  const google = "https://accounts.google.com";
+  process.env.RELAY_OIDC_ISSUER = google;
+  process.env.RELAY_OIDC_CLIENT_ID = "fixture.apps.googleusercontent.com";
+  process.env.RELAY_OIDC_CLIENT_SECRET = "local-fake-secret";
+  delete process.env.RELAY_OIDC_DOMAIN;
+  delete process.env.RELAY_OIDC_ORIGIN;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(String(url), google + "/.well-known/openid-configuration");
+    return Response.json({
+      issuer: google,
+      authorization_endpoint: google + "/o/oauth2/v2/auth",
+      token_endpoint: "https://oauth2.googleapis.com/token",
+      jwks_uri: "https://www.googleapis.com/oauth2/v3/certs",
+      response_types_supported: ["code"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256"],
+      code_challenge_methods_supported: ["S256"],
+    });
+  });
+  const client = browser();
+  assert.equal((await client.call(auth, "GET")).data.google, true);
+  await client.start();
+  assert.equal(params.get("prompt"), "select_account");
+  assert.equal(params.get("scope"), "openid email");
+  assert.equal(params.has("client_secret"), false);
+});

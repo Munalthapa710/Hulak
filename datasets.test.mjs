@@ -6,6 +6,10 @@ import {
   serializeReport,
   executeRun,
   MAX_FILE,
+  MAX_VISITS,
+  MAX_CALLS,
+  reviewScripts,
+  approvedSender,
 } from "./datasets.js";
 const requests = [
   { id: "two", method: "GET", name: "Read" },
@@ -17,6 +21,123 @@ const runOpts = () => ({
   signal: new AbortController().signal,
   onResult: () => {},
   send: async () => ({ status: 200, pass: true }),
+});
+test("opted-in jumps repeat only selected requests and adjust planned progress", async () => {
+  const progress = [],
+    visits = [],
+    calls = [];
+  const outcome = await executeRun({
+    ...runOpts(),
+    allowRepeats: true,
+    onProgress: (n) => progress.push(n),
+    onResult: (row) => visits.push(row.visit),
+    send: async (req, vars, ctx) => {
+      calls.push([req.name, vars.id]);
+      return {
+        pass: true,
+        next:
+          calls.length === 2
+            ? "Read"
+            : calls.length === 3
+              ? "two"
+              : ctx.iteration === 1
+                ? null
+                : undefined,
+      };
+    },
+  });
+  assert.equal(outcome, "Complete");
+  assert.deepEqual(calls, [
+    ["Read", "x"],
+    ["Write", "x"],
+    ["Read", "x"],
+    ["Read", "x"],
+    ["Write", "x"],
+    ["Read", "y"],
+  ]);
+  assert.deepEqual(visits, [1, 1, 2, 3, 2, 1]);
+  assert.deepEqual(progress, [4, 6, 7, 7, 7, 6]);
+});
+test("run and visit caps, cancellation and unknown or ambiguous destinations stop loops", async () => {
+  const opts = { ...runOpts(), allowRepeats: true };
+  let sends = 0;
+  await assert.rejects(
+    executeRun({
+      ...opts,
+      send: async () => {
+        sends++;
+        return { pass: true, next: "two" };
+      },
+    }),
+    /visits/,
+  );
+  assert.equal(sends, MAX_VISITS);
+  sends = 0;
+  await assert.rejects(
+    executeRun({
+      ...opts,
+      requests: requests.slice(0, 1),
+      rows: Array.from({ length: 60 }, () => ({})),
+      send: async () => ({ pass: true, next: ++sends % 2 ? "Read" : null }),
+    }),
+    /step run limit/,
+  );
+  assert.equal(sends, MAX_CALLS);
+  for (const name of ["missing", "shared"]) {
+    await assert.rejects(
+      executeRun({
+        ...opts,
+        requests: requests.map((r) => ({ ...r, name: "shared" })),
+        send: async () => ({ pass: true, next: name }),
+      }),
+      /unique/,
+    );
+  }
+  const c = new AbortController();
+  sends = 0;
+  const promise = executeRun({
+    ...opts,
+    signal: c.signal,
+    delay: 20000,
+    send: async () => {
+      sends++;
+      return { pass: true, next: "Read" };
+    },
+  });
+  setTimeout(() => c.abort(), 10);
+  assert.equal(await promise, "Stopped");
+  assert.equal(sends, 1);
+});
+test("one-run grants use reviewed source and ephemeral objects without arming originals", async () => {
+  const { armScript, isArmed } = await import("./scripting.js");
+  const r = {
+    ...requests[0],
+    preScript: "pm.test('sample',()=>{})",
+    postScript: "pm.test('response',()=>{})",
+  };
+  const grants = reviewScripts([r, requests[1]]);
+  assert.equal(grants.length, 2);
+  const received = [];
+  const send = approvedSender(
+    (req) => {
+      received.push(req);
+      return isArmed(req, "pre");
+    },
+    [grants[0]],
+    armScript,
+  );
+  assert.equal(send(r), true);
+  assert.equal(send(r), true);
+  assert.notEqual(received[0], received[1]);
+  assert.equal(isArmed(received[0], "post"), false);
+  assert.equal(isArmed(r, "pre"), false);
+  assert.equal(send({ ...r }), false);
+  assert.equal(
+    approvedSender((req) => isArmed(req, "pre"), [], armScript)(r),
+    false,
+  );
+  r.preScript = "changed()";
+  assert.throws(() => send(r), /changed/);
 });
 test("CSV supports BOM, CRLF, commas, escaped quotes, embedded newlines and empty values", () => {
   assert.deepEqual(

@@ -65,8 +65,9 @@ export function build(r, vars, auth, collectionAuth, files) {
     },
   ];
 }
-export function fromPostman(data) {
+export function fromPostman(data, existing = []) {
   const items = [];
+  const ids = new Set(existing.map((r) => r.id));
   function walk(list, group, parents = []) {
     for (const i of list) {
       const events = [...parents, ...(Array.isArray(i.event) ? i.event : [])];
@@ -84,6 +85,14 @@ export function fromPostman(data) {
         String(q.body?.raw ?? ""),
       );
       Object.assign(r, importBody(q.body));
+      if (typeof i.id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(i.id)) {
+        if (ids.has(i.id))
+          throw Error(
+            "Duplicate request ID. Import into a different workspace to preserve script references.",
+          );
+        r.id = i.id;
+      }
+      ids.add(r.id);
       for (const [listen, key] of [
         ["prerequest", "preScript"],
         ["test", "postScript"],
@@ -132,6 +141,7 @@ export function toPostman(items) {
       item: items
         .filter((r) => r.group === name)
         .map((r) => ({
+          id: r.id,
           name: r.name,
           event: [
             ["prerequest", r.preScript],

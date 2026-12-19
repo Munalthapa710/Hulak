@@ -3,6 +3,7 @@ import { UserRound, Mail, ArrowRight, Users } from "lucide-react";
 const [, id, secret] = location.hash.split("/");
 const inviting = location.hash.startsWith("#invite/");
 let ssoEnabled = false;
+let googleSSO = false;
 const ssoReturn = "relay-sso-return";
 const outcome = new URLSearchParams(location.search).get("sso");
 const signInMessages = new Map([
@@ -175,7 +176,13 @@ export function Account({ user, dialog = false }) {
         ) : (
           <button className="outline" disabled={busy} onClick={signIn}>
             <UserRound />
-            {user ? "Link single sign-on" : "Continue with SSO"}
+            {googleSSO
+              ? user
+                ? "Link Google account"
+                : "Sign in with Google"
+              : user
+                ? "Link single sign-on"
+                : "Continue with SSO"}
           </button>
         ))}
       {error && <p role="alert">{error}</p>}
@@ -263,6 +270,7 @@ export function Session({ App }) {
     request("/api/auth")
       .then((d) => {
         ssoEnabled = d.sso === true;
+        googleSSO = d.google === true;
         U(d.user);
       })
       .catch(() => U(null));

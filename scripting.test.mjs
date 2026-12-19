@@ -24,10 +24,19 @@ const worker = sandbox.slice(
   sandbox.indexOf("try {", sandbox.indexOf("reply(await runtime.finish())")),
 );
 const libraries = compileLibraries();
-async function fixture(source, context = {}) {
+async function fixture(source, context = {}, broker) {
   let result;
   const self = {
     postMessage: (input) => {
+      if (input?.type === "request") {
+        const reply = broker?.(structuredClone(input)) ?? {
+          error: "No fixture response",
+        };
+        queueMicrotask(() =>
+          self.onmessage({ data: { id: input.id, ...reply } }),
+        );
+        return;
+      }
       result = structuredClone(input);
     },
   };
@@ -38,6 +47,8 @@ async function fixture(source, context = {}) {
       self,
       postMessage: self.postMessage,
       URL,
+      URLSearchParams,
+      crypto: globalThis.crypto,
       TextEncoder,
       TextDecoder,
       Event,
@@ -45,12 +56,149 @@ async function fixture(source, context = {}) {
       CustomEvent,
       setTimeout,
       clearTimeout,
+      setInterval,
+      clearInterval,
     },
     { timeout: 1000 },
   );
   await self.onmessage({ data: context });
   return result;
 }
+
+test("legacy variables, assertions and Postman-style request and response inspection", async () => {
+  const result = await fixture(
+    `
+   postman.setEnvironmentVariable("legacyId","42")
+   postman.setGlobalVariable("sharedValue", "value")
+   tests["status"]=responseCode.code===201 && responseCode.name==="Created"
+   tests["body"]=JSON.parse(responseBody).id===5 && responseTime===30
+   tests["header"]=postman.getResponseHeader("X-Id")==="five"
+   tests["failed example"]=false
+   pm.test("legacy",()=>{
+    pm.expect(postman.getEnvironmentVariable("legacyId")).to.equal("42")
+    pm.expect(postman.getGlobalVariable("sharedValue")).to.equal("value")
+    pm.expect(_.get(data,"test")).to.equal("row")
+    pm.expect(iteration).to.equal(2)
+   })
+   pm.test("request",()=>{
+    pm.expect(pm.request.url.getHost()).to.equal("example.org")
+    pm.expect(pm.request.url.port).to.equal("8080")
+    pm.expect(pm.request.url.query.get("name")).to.equal("a b")
+    pm.expect(pm.request.url.getPathWithQuery()).to.equal("/v1/items?name=a+b")
+    pm.expect(String(pm.request.url)).to.eql(request.url)
+    pm.expect(pm.request.getHeader("accept")).to.eql("application/json")
+   })
+   pm.test("response",()=>{
+    pm.expect(pm.response.size().body).to.equal(8)
+    pm.expect(pm.response.headers.one("X-ID").value).to.eql("five")
+    pm.expect(pm.response.headers.map(h=>h.key)).to.eql(["x-id"])
+    pm.response.to.have.header("x-id",/^fi/)
+    pm.response.to.have.body(/id/)
+   })
+ `,
+    {
+      request: {
+        url: "https://example.org:8080/v1/items?name=a+b",
+        headers: { Accept: "application/json" },
+      },
+      iteration: 2,
+      iterationData: { test: "row" },
+      response: {
+        status: 201,
+        statusText: "Created",
+        raw: '{"id":5}',
+        headers: { "x-id": "five" },
+        time: 30,
+      },
+    },
+  );
+  assert.deepEqual(
+    result.tests?.map((t) => t.pass),
+    [true, true, true, true, true, true, false],
+    JSON.stringify(result),
+  );
+  assert.equal(result.changes.Environment.legacyId, "42");
+});
+test("sandbox loads only bundled packages and parses common CSV and XML results", async () => {
+  const result = await fixture(`
+   pm.test("bundled packages",()=>{
+     pm.expect(pm.require("npm:lodash").sum([2,3])).to.eql(5)
+     pm.expect(require("moment").utc("2025-01-01").format("YYYY")).to.eql("2025")
+     pm.expect(require("uuid").validate(pm.variables.replaceIn("{{$guid}}"))).to.be.true
+     pm.expect(require("csv-parse/lib/sync")("id,name\\n1,Test",{columns:true})).to.deep.equal([{id:"1",name:"Test"}])
+     pm.expect(()=>pm.require("npm:unlisted-package")).to.throw()
+   })
+   pm.test("xml",async()=>{
+     const parser=pm.require("xml2js")
+     const doc=await parser.parseStringPromise("<root><id>42</id></root>")
+     pm.expect(doc.root.id).to.deep.equal(["42"])
+     parser.parseString("<root><id>42</id></root>",{explicitArray:false},(e,x)=>pm.expect(x.root.id).to.equal("42"))
+     parser.parseString("<!DOCTYPE root><root/>",e=>pm.expect(e).to.exist)
+   })
+ `);
+  assert.deepEqual(
+    result.tests?.map((t) => t.pass),
+    [true, true],
+    JSON.stringify(result),
+  );
+});
+test("broker-backed requests support callbacks, async operations, scoped overrides and denial", async () => {
+  const calls = [];
+  const result = await fixture(
+    `
+   pm.environment.set("id","original")
+   pm.sendRequest("https://example.org",(err,res)=>{
+     pm.test("callback",()=>{pm.expect(err).to.equal(null);pm.expect(res.json().value).to.equal(12)})
+   })
+   const next=await pm.execution.runRequest("known",{variables:{id:"override"}})
+   pm.test("referenced",()=>next.to.have.status(200))
+   pm.sendRequest("https://declined.example.org",(err,res)=>{
+     pm.test("denied",()=>{pm.expect(err.message).to.match(/declined/);pm.expect(res).to.equal(undefined)})
+   })
+ `,
+    {},
+    (message) => {
+      calls.push(message);
+      return calls.length === 3
+        ? { error: "declined" }
+        : {
+            response: {
+              status: 200,
+              statusText: "OK",
+              time: 14,
+              raw: '{"value":12}',
+              headers: {},
+            },
+          };
+    },
+  );
+  assert.deepEqual(
+    result.tests?.map((t) => t.pass),
+    [true, true, true],
+    JSON.stringify(result),
+  );
+  assert.deepEqual(
+    calls.map((x) => [x.kind, x.variables.id]),
+    [
+      ["sendRequest", "original"],
+      ["runRequest", "override"],
+      ["sendRequest", "original"],
+    ],
+  );
+  assert.equal(calls[1].input, "known");
+});
+test("negative JSON assertions distinguish plain text from valid JSON", async () => {
+  for (const raw of ["text", "{}"]) {
+    const result = await fixture(
+      'pm.test("format",()=>pm.response.to.not.be.json);pm.test("body",()=>pm.response.not.to.have.jsonBody())',
+      { response: { status: 200, raw } },
+    );
+    assert.deepEqual(
+      result.tests.map((t) => t.pass),
+      [raw === "text", raw === "text"],
+    );
+  }
+});
 test("sandbox assertion chains, metadata and response helpers check genuine outcomes", async () => {
   const result = await fixture(
     `

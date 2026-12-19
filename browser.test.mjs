@@ -135,26 +135,24 @@ try {
     await click(a, "Close");
   }
   await tools("Newman");
-  await a
-    .getByLabel("Open Newman results")
-    .setInputFiles({
-      name: "report.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        JSON.stringify({
-          run: {
-            executions: [
-              {
-                item: { name: "Example" },
-                response: { code: 200, responseTime: 42 },
-              },
-            ],
-            failures: [],
-            stats: { assertions: { total: 2 } },
-          },
-        }),
-      ),
-    });
+  await a.getByLabel("Open Newman results").setInputFiles({
+    name: "report.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        run: {
+          executions: [
+            {
+              item: { name: "Example" },
+              response: { code: 200, responseTime: 42 },
+            },
+          ],
+          failures: [],
+          stats: { assertions: { total: 2 } },
+        },
+      }),
+    ),
+  });
   await a.getByText(/2 assertions · 0 failures/).waitFor();
   await click(a, "Close");
   await tools("GraphQL Studio");
@@ -235,6 +233,23 @@ try {
     .waitFor();
   await click(a, "Close");
   await click(a, "Scripts");
+  await a
+    .getByLabel("Pre-request script")
+    .fill(
+      'const result = await pm.sendRequest("' +
+        base +
+        '/api/demo"); pm.test("Approved nested request",()=>pm.expect(result.json().total).to.equal(3));',
+    );
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Enable once");
+  await click(a, "Send");
+  await click(a, "Send once");
+  await click(a, "Test");
+  await a
+    .locator(".code")
+    .getByText(/PASS Approved nested request/)
+    .waitFor();
+  await a.getByLabel("Pre-request script").fill("");
   await click(a, "Post-response");
   await click(a, "Insert example");
   a.once("dialog", (d) => d.accept());

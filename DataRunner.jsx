@@ -13,11 +13,15 @@ import {
   aggregate,
   serializeReport,
   executeRun,
+  reviewScripts,
+  approvedSender,
   readOnly,
   MAX_CALLS,
+  MAX_VISITS,
   MAX_FILE,
   MAX_DELAY,
 } from "./datasets.js";
+import { armScript } from "./scripting.js";
 import "./datasets.css";
 
 function download(results, format) {
@@ -49,6 +53,8 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
     [running, B] = useState(false),
     [phase, P] = useState(""),
     [total, T] = useState(0);
+  const [grants, setGrants] = useState([]),
+    [allowRepeats, setAllowRepeats] = useState(false);
   const active = useRef(null),
     input = useRef(null);
   useEffect(
@@ -65,6 +71,14 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
     .filter((id) => byId.has(id))
     .map((id) => byId.get(id));
   const picked = sorted.filter((i) => selected.includes(i.id));
+  const scripts = reviewScripts(picked);
+  const reviewed = scripts.filter((s) =>
+    grants.some(
+      (g) =>
+        g.request === s.request && g.phase === s.phase && g.source === s.source,
+    ),
+  );
+  const repeats = !!scripts.length && allowRepeats;
   const planned = picked.length * (data?.rows.length ?? iterations);
   const validDelay =
     delay !== "" &&
@@ -111,9 +125,38 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
       return;
     const writes = picked.filter((r) => !readOnly(r.method));
     if (
+      (reviewed.length || repeats) &&
+      !confirm(
+        "Start this run with " +
+          reviewed.length +
+          " reviewed scripts allowed on every visit?\n" +
+          "Scripts can access current variables, responses and dataset rows, edit outgoing headers and change run order.\n" +
+          (repeats
+            ? "Requests can repeat up to " +
+              MAX_VISITS +
+              " times per row, within " +
+              MAX_CALLS +
+              " total steps.\n"
+            : "") +
+          reviewed
+            .map(
+              ({ request, phase }) =>
+                request.name +
+                " · " +
+                (phase === "pre" ? "Pre-request" : "Post-response"),
+            )
+            .join("\n"),
+      )
+    )
+      return;
+    if (
       writes.length &&
       !confirm(
-        "Run " +
+        (repeats
+          ? "Repeat visits may also repeat writes, up to " +
+            MAX_CALLS +
+            " total steps. Start with "
+          : "Run ") +
           planned +
           " requests, including " +
           writes.length * (data?.rows.length ?? iterations) +
@@ -124,6 +167,8 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
       return;
     const controller = new AbortController();
     active.current = controller;
+    setGrants([]);
+    setAllowRepeats(false);
     B(true);
     P("Running");
     T(planned);
@@ -134,7 +179,9 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
         rows: data?.rows || Array.from({ length: iterations }, () => ({})),
         delay: Number(delay),
         signal: controller.signal,
-        send,
+        send: approvedSender(send, reviewed, armScript),
+        allowRepeats: repeats,
+        onProgress: T,
         onResult: (row) => R((prev) => [...prev, row]),
         stopOnFailure: stopEarly,
       });
@@ -253,6 +300,60 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
           Stop on failure
         </label>
       </div>
+      {!!scripts.length && (
+        <details className="run-review">
+          <summary>
+            Review scripts · {reviewed.length} of {scripts.length} approved for
+            one run
+          </summary>
+          <p>
+            Check each script before allowing it on every visit to that request.
+            Approval ends when this run finishes or stops. Existing one-use
+            approvals still apply to requests without a run approval.
+          </p>
+          {scripts.map((s) => {
+            const title =
+              s.request.name +
+              " · " +
+              (s.phase === "pre" ? "Pre-request" : "Post-response");
+            return (
+              <section key={s.request.id + ":" + s.phase}>
+                <b>{title}</b>
+                <pre>{s.source}</pre>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={disabled}
+                    checked={reviewed.includes(s)}
+                    aria-label={"Approve " + title + " for this run"}
+                    onChange={(e) =>
+                      setGrants(
+                        e.target.checked
+                          ? [...reviewed, s]
+                          : reviewed.filter((g) => g !== s),
+                      )
+                    }
+                  />
+                  Allow on each visit for this run
+                </label>
+              </section>
+            );
+          })}
+          <label>
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={repeats}
+              onChange={(e) => setAllowRepeats(e.target.checked)}
+            />
+            Allow repeat visits and backward jumps
+          </label>
+          <small>
+            Up to {MAX_VISITS} visits per request per iteration and {MAX_CALLS}{" "}
+            total steps. A repeated request can change data again.
+          </small>
+        </details>
+      )}
       {error ? (
         <div className="run-heading">
           <p role="alert">{error}</p>
@@ -354,6 +455,7 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
                 </b>
                 <span>
                   {row.iteration}.{row.request} · {row.name}
+                  {row.visit > 1 ? " · Visit " + row.visit : ""}
                 </span>
                 <small>
                   {row.status ?? "—"} · {row.durationMs} ms

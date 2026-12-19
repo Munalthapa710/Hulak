@@ -1,6 +1,7 @@
 import { captureValue } from "./assertions.js";
 import { values, scopes } from "./variables.js";
 import { parse } from "./core.js";
+import { scriptBroker } from "./script-network.js";
 
 export function scriptContext(rows, group, env, extra = {}, iteration = {}) {
   const scoped = Object.fromEntries(
@@ -188,7 +189,7 @@ function output(data) {
     logs: data.logs.slice(0, 50).map((line) => String(line).slice(0, 512)),
   };
 }
-export async function runScript(source, context = {}) {
+export async function runScript(source, { network, ...context } = {}) {
   if (!source?.trim()) return blank();
   if (typeof document === "undefined")
     throw Error("Scripts run only in a browser");
@@ -201,14 +202,39 @@ export async function runScript(source, context = {}) {
   iframe.referrerPolicy = "no-referrer";
   iframe.src = "/relay-sandbox.html";
   const channel = new MessageChannel();
+  const lifetime = new AbortController();
+  const signal = network?.signal
+    ? AbortSignal.any([network.signal, lifetime.signal])
+    : lifetime.signal;
+  const broker = scriptBroker({ items: network?.items || [], signal });
   let timer;
   try {
     const data = await new Promise((resolve, reject) => {
-      timer = setTimeout(
-        () => reject(Error("Script sandbox did not respond")),
-        6000,
+      signal.throwIfAborted();
+      signal.addEventListener(
+        "abort",
+        () => reject(Error("Script cancelled.")),
+        { once: true },
       );
-      channel.port1.onmessage = (e) => resolve(e.data);
+      const timeout = () => reject(Error("Script sandbox did not respond"));
+      timer = setTimeout(timeout, 6000);
+      channel.port1.onmessage = async ({ data }) => {
+        if (data?.type !== "request") return resolve(data);
+        clearTimeout(timer);
+        timer = setTimeout(timeout, 33000);
+        let reply;
+        try {
+          reply = { response: await broker(data) };
+        } catch (e) {
+          reply = {
+            error: String(e.message || "Script request failed.").slice(0, 300),
+          };
+        }
+        if (signal.aborted) return;
+        clearTimeout(timer);
+        timer = setTimeout(timeout, 6000);
+        channel.port1.postMessage({ id: data.id, ...reply });
+      };
       iframe.onload = () => {
         try {
           iframe.contentWindow.postMessage(
@@ -224,6 +250,7 @@ export async function runScript(source, context = {}) {
     });
     return output(data);
   } finally {
+    lifetime.abort();
     clearTimeout(timer);
     channel.port1.close();
     iframe.remove();

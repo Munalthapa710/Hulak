@@ -1,4 +1,5 @@
 export const MAX_CALLS = 100,
+  MAX_VISITS = 10,
   MAX_FILE = 1024 * 1024,
   MAX_DELAY = 30000;
 const methods = new Set([
@@ -11,6 +12,33 @@ const methods = new Set([
   "DELETE",
 ]);
 export const readOnly = (method) => ["GET", "HEAD", "OPTIONS"].includes(method);
+
+// A grant is local to one runner invocation. Keep the reviewed source and
+// request identity together so a workspace edit cannot inherit it.
+export function reviewScripts(requests) {
+  return requests.flatMap((request) =>
+    ["pre", "post"].flatMap((phase) => {
+      const source = request[phase + "Script"];
+      return typeof source === "string" && source.trim()
+        ? [{ request, phase, source }]
+        : [];
+    }),
+  );
+}
+export function approvedSender(send, grants, arm) {
+  const approved = grants.map((g) => ({ ...g }));
+  return (request, ...args) => {
+    const phases = approved.filter((g) => g.request === request);
+    if (!phases.length) return send(request, ...args);
+    const copy = { ...request };
+    for (const { phase, source } of phases) {
+      if (copy[phase + "Script"] !== source)
+        throw Error("A reviewed script changed. Review it again.");
+      arm(copy, phase, true);
+    }
+    return send(copy, ...args);
+  };
+}
 
 function validateKeys(keys) {
   if (!keys.length || keys.length > 100) throw Error("Use 1 to 100 columns.");
@@ -196,6 +224,8 @@ export async function executeRun({
   signal,
   send,
   onResult,
+  onProgress,
+  allowRepeats = false,
   stopOnFailure = false,
 }) {
   if (
@@ -207,11 +237,24 @@ export async function executeRun({
   if (!Number.isInteger(delay) || delay < 0 || delay > MAX_DELAY)
     throw Error("Delay must be 0 to 30000 ms.");
   const runState = { changes: [], local: {} };
-  for (let j = 0; j < rows.length; j++)
+  let calls = 0;
+  for (let j = 0; j < rows.length; j++) {
+    const visits = new Map();
     for (let k = 0; k < requests.length; k++) {
       if (signal.aborted) return "Stopped";
-      if (delay && (j || k)) await pause(delay, signal);
+      if (calls >= MAX_CALLS)
+        throw Error("Stopped at the " + MAX_CALLS + "-step run limit.");
+      const visit = (visits.get(k) || 0) + 1;
+      if (visit > MAX_VISITS)
+        throw Error(
+          "Stopped after " +
+            MAX_VISITS +
+            " visits to one request in this iteration.",
+        );
+      visits.set(k, visit);
+      if (delay && calls) await pause(delay, signal);
       if (signal.aborted) return "Stopped";
+      calls++;
       const req = requests[k];
       const start = performance.now();
       let result;
@@ -244,6 +287,7 @@ export async function executeRun({
         name: req.name,
         iteration: j + 1,
         request: k + 1,
+        visit,
         method: req.method,
         status: statusCode(result?.status),
         durationMs: Math.max(
@@ -258,8 +302,8 @@ export async function executeRun({
         failedTests: outcome === "FAIL" ? count(result.failedTests) || 1 : 0,
       });
       if (cancelled || (stopOnFailure && !result.pass)) return "Stopped";
-      if (result.next === null) break;
-      if (result.next !== undefined) {
+      if (result.next === null) k = requests.length - 1;
+      else if (result.next !== undefined) {
         const byId = requests.findIndex((item) => item.id === result.next);
         const names = requests.filter((item) => item.name === result.next);
         const destination =
@@ -268,12 +312,20 @@ export async function executeRun({
             : names.length === 1
               ? requests.indexOf(names[0])
               : -1;
-        if (destination <= k)
+        if (destination < 0)
           throw Error(
-            "Choose a unique later request in this run. Backward jumps and repeats are disabled.",
+            "Use a selected request ID or a unique selected request name.",
+          );
+        if (destination <= k && !allowRepeats)
+          throw Error(
+            "Choose a later request or allow repeat visits for this run.",
           );
         k = destination - 1;
       }
+      // Keep skipped steps out of the denominator and count repeated steps.
+      const remaining = requests.length * (rows.length - j) - k - 1;
+      onProgress?.(Math.min(MAX_CALLS, calls + remaining));
     }
+  }
   return "Complete";
 }

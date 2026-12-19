@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { make, build, toPostman, fromPostman, parse } from "./core.js";
+test("saved request identifiers survive collection export and cannot silently collide", () => {
+  const a = make("Read", "Fixture", "GET", "https://example.org");
+  const b = make("Call", "Fixture", "GET", "https://example.org");
+  b.preScript = 'await pm.execution.runRequest("' + a.id + '")';
+  const collection = toPostman([a, b]);
+  const [copy, caller] = fromPostman(collection);
+  assert.equal(copy.id, a.id);
+  assert.ok(caller.preScript.includes(copy.id));
+  assert.throws(() => fromPostman(collection, [a]), /Duplicate request ID/);
+});
 test("collection, folder and request scripts import in order, remain unarmed and round-trip", async () => {
   const event = (exec, listen = "prerequest") => ({ listen, script: { exec } });
   const [r] = fromPostman({

@@ -19,7 +19,11 @@
       return;
     removeEventListener("message", start);
     const port = event.ports[0];
-    let worker, timer, url;
+    let worker,
+      timer,
+      url,
+      waiting,
+      issued = 0;
     function finish(result) {
       worker?.terminate();
       clearTimeout(timer);
@@ -56,20 +60,75 @@
             } catch {}
         }
       }
+      const pending = new Map();
+      let sequence = 0,
+        queue = Promise.resolve();
+      function network(kind, input, variables) {
+        const id = ++sequence;
+        if (id > 3)
+          return Promise.reject(
+            Error("Limit three additional requests per script."),
+          );
+        const next = queue.then(
+          () =>
+            new Promise((resolve, reject) => {
+              pending.set(id, { resolve, reject });
+              reply({ type: "request", id, kind, input, variables });
+            }),
+        );
+        queue = next.catch(() => {});
+        return next;
+      }
+      let started = false;
       self.onmessage = async ({ data }) => {
+        if (started) {
+          const job = pending.get(data?.id);
+          if (!job) return;
+          pending.delete(data.id);
+          if (data.error) job.reject(Error(data.error));
+          else job.resolve(data.response);
+          return;
+        }
+        started = true;
         try {
-          const runtime = RelaySandbox.create(data);
-          const { pm, console } = runtime;
+          const runtime = RelaySandbox.create(data, network);
+          const { pm, console, postman, tests, legacy } = runtime;
           try {
-            await (async function (pm, console, require, postman) {
+            await (async function (
+              pm,
+              console,
+              require,
+              postman,
+              tests,
+              responseBody,
+              responseCode,
+              responseTime,
+              responseHeaders,
+              environment,
+              globals,
+              request,
+              data,
+              iteration,
+              _,
+            ) {
               SCRIPT_GOES_HERE;
-            })(pm, console, pm.require, {
-              setNextRequest: pm.execution.setNextRequest,
-              setEnvironmentVariable: pm.environment.set,
-              getEnvironmentVariable: pm.environment.get,
-              setGlobalVariable: pm.globals.set,
-              getGlobalVariable: pm.globals.get,
-            });
+            })(
+              pm,
+              console,
+              pm.require,
+              postman,
+              tests,
+              legacy.responseBody,
+              legacy.responseCode,
+              legacy.responseTime,
+              legacy.responseHeaders,
+              legacy.environment,
+              legacy.globals,
+              legacy.request,
+              legacy.data,
+              legacy.iteration,
+              legacy._,
+            );
           } catch (e) {
             if (e !== runtime.stop) throw e;
           }
@@ -91,11 +150,32 @@
         new Blob([source], { type: "text/javascript" }),
       );
       worker = new Worker(url);
-      timer = setTimeout(
-        () => finish({ error: "Script exceeded 1.5 seconds" }),
-        1500,
-      );
-      worker.onmessage = (e) => finish(e.data);
+      const arm = () => {
+        timer = setTimeout(
+          () => finish({ error: "Script exceeded 1.5 seconds" }),
+          1500,
+        );
+      };
+      arm();
+      port.onmessage = ({ data }) => {
+        if (!waiting || data.id !== waiting) return;
+        waiting = null;
+        clearTimeout(timer);
+        arm();
+        worker.postMessage(data);
+      };
+      worker.onmessage = ({ data }) => {
+        if (data?.type !== "request") return finish(data);
+        if (waiting || ++issued > 3 || data.id !== issued)
+          return finish({ error: "Invalid script request sequence." });
+        waiting = data.id;
+        clearTimeout(timer);
+        timer = setTimeout(
+          () => finish({ error: "Script request timed out." }),
+          32000,
+        );
+        port.postMessage(data);
+      };
       worker.onerror = (e) => {
         e.preventDefault();
         finish({ error: e.message || "Invalid script" });

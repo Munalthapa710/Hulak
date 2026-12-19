@@ -426,6 +426,7 @@ function App({ user }) {
     );
     try {
       const ctx = scriptContext(rows, i.group, env, extraVars, iteration);
+      ctx.network = { items, signal: controller.signal };
       const pre = await runArmedScript(i, "pre", ctx);
       const outgoing = pre.request || i;
       const scriptVars = applyScriptChanges(ctx, pre);
@@ -605,7 +606,7 @@ function App({ user }) {
   async function upload(e) {
     try {
       const data = JSON.parse(await e.target.files[0].text());
-      const list = data.openapi ? fromOpenApi(data) : fromPostman(data);
+      const list = data.openapi ? fromOpenApi(data) : fromPostman(data, items);
       const updated = [...privateRows];
       for (const row of importedRows(data, list))
         if (
@@ -622,8 +623,12 @@ function App({ user }) {
       update([...items, ...list]);
       open(list[0]);
       toast("Imported • check for secrets before saving");
-    } catch {
-      toast("Choose Postman v2.1 or OpenAPI 3 JSON");
+    } catch (e) {
+      toast(
+        e.message?.startsWith("Duplicate request ID")
+          ? e.message
+          : "Choose Postman v2.1 or OpenAPI 3 JSON",
+      );
     }
     e.target.value = "";
   }
@@ -1103,7 +1108,7 @@ function App({ user }) {
                 />
               </>
             ) : tab === "Scripts" ? (
-              <Scripts key={r.id} {...{ r, change, view }} />
+              <Scripts key={r.id} {...{ r, change, view, copy }} />
             ) : tab === "Tests" ? (
               <Assertions {...{ r, change, view }} />
             ) : (
