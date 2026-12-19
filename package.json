@@ -2,6 +2,7 @@
   "dependencies": {
     "@vercel/blob": "^3.0.0",
     "lucide-react": "^1.94.0",
+    "nodemailer": "^10.6.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "^8.4.4"
@@ -9,14 +10,18 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "test": "node --test core.test.mjs",
-    "dev": "vite"
+    "test": "node --experimental-test-module-mocks --test core.test.mjs team.test.mjs",
+    "dev": "vite",
+    "verify": "npm test && npm run build"
   },
   "name": "relay-api-workspace",
-  "private": "true",
+  "private": true,
   "devDependencies": {
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "vercel": "69.5.1"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

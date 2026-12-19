@@ -550,3 +550,78 @@ center {
     width: 20px;
   }
 }
+.identity,
+.identity form,
+.identity label,
+.dialog > label {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.identity label,
+.dialog > label {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.identity input,
+.identity select,
+.dialog > label input {
+  width: 100%;
+  min-height: 42px;
+  font-weight: 400;
+  font-size: 14px;
+}
+.identity a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent);
+  font-weight: 500;
+  padding: 8px 0;
+  text-decoration: none;
+}
+.identity a:hover {
+  text-decoration: underline;
+}
+.identity strong {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.identity [role="alert"] {
+  color: #af2434;
+}
+.dialog {
+  max-height: 92dvh;
+  overflow: auto;
+}
+.account {
+  background: #efedff;
+  color: #4c3acf;
+  font-weight: 650;
+  justify-content: center;
+  min-width: 34px;
+}
+@media (max-width: 600px) {
+  header {
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  header button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  header .brand {
+    font-size: 0;
+    gap: 0;
+    border: 0;
+    padding: 0;
+  }
+  header .share {
+    padding: 8px;
+  }
+  .identity button {
+    min-height: 40px;
+  }
+}

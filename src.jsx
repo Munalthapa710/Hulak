@@ -36,6 +36,7 @@ import {
   fromPostman,
 } from "./core";
 import "./style.css";
+import { Account, Session, Invite } from "./Account";
 const root = location.origin,
   sample = root + "/api/demo",
   users = "Users",
@@ -51,23 +52,27 @@ const defaults = [
 ];
 const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
-  local = localStorage.getItem("relay-v1");
-const initial = shared ? [] : local ? JSON.parse(local) : defaults;
+  personalKey = "relay-v1";
 window.onhashchange = () => location.reload();
-async function team(method = "GET", items, version) {
+async function team(method = "GET", items, version, name) {
   const res = await fetch("/api/team?id=" + id, {
     method,
     headers: {
-      Authorization: "Bearer " + key,
+      ...(key ? { Authorization: "Bearer " + key } : {}),
       "Content-Type": "application/json",
     },
-    body: items ? JSON.stringify({ doc: { items }, version }) : undefined,
+    body: items ? JSON.stringify({ doc: { items }, version, name }) : undefined,
   });
   const data = await res.json();
   if (!res.ok) throw Error(data.error || "Sync failed");
   return data;
 }
-function App() {
+function App({ user }) {
+  const storageKey = user ? personalKey + ":" + user.email : personalKey;
+  const local = localStorage.getItem(storageKey);
+  const initial = shared ? [] : local ? JSON.parse(local) : defaults;
+  const [role, roleSet] = useState("viewer"),
+    [teamName, nameSet] = useState("Team workspace");
   const [items, set] = useState(initial),
     [active, select] = useState(initial[0]?.id),
     [tab, T] = useState("Params"),
@@ -93,7 +98,7 @@ function App() {
     abort = useRef(),
     file = useRef();
   const r = items.find((i) => i.id === active) || items[0],
-    view = shared && !viewer,
+    view = shared && role === "viewer",
     result = responses[r?.id];
   function toast(s) {
     N(s);
@@ -103,14 +108,20 @@ function App() {
   useEffect(() => {
     if (!shared || saving) return;
     let done = false,
-      pending = false;
+      pending = false,
+      again = false;
     async function read() {
-      if (document.hidden || pending) return;
+      if (pending) {
+        again = true;
+        return;
+      }
       pending = true;
       try {
         const data = await team();
         if (done) return;
         Y(data.viewer);
+        roleSet(data.role);
+        nameSet(data.name || "Team workspace");
         if (version !== data.version) {
           if (dirty) {
             Z("Conflict • reload");
@@ -125,13 +136,52 @@ function App() {
         if (!done) Z(e.message);
       } finally {
         pending = false;
+        if (again && !done) {
+          again = false;
+          read();
+        }
       }
     }
-    read();
-    const t = setInterval(read, 6000);
+    const controller = new AbortController();
+    async function listen() {
+      while (!done) {
+        try {
+          const res = await fetch("/api/team?action=stream&id=" + id, {
+            headers: key ? { Authorization: "Bearer " + key } : {},
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            read();
+            if ([401, 403, 404].includes(res.status)) return;
+            throw Error();
+          }
+          const reader = res.body
+            .pipeThrough(new TextDecoderStream())
+            .getReader();
+          let buf = "";
+          while (!done) {
+            const { value, done: end } = await reader.read();
+            if (end) break;
+            buf += value;
+            const events = buf.split("\n\n");
+            buf = events.pop();
+            if (events.some((e) => e.startsWith("data:"))) read();
+          }
+        } catch {
+          if (!done) {
+            Z("Reconnecting");
+            read();
+          }
+        }
+        if (!done) await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+    }
+    listen();
+    window.addEventListener("focus", read);
     return () => {
       done = true;
-      clearInterval(t);
+      controller.abort();
+      window.removeEventListener("focus", read);
     };
   }, [version, dirty, saving]);
   useEffect(() => {
@@ -186,12 +236,17 @@ function App() {
           "Move sensitive headers into private variables before sharing.",
         );
       G(true);
-      if (!shared) localStorage.setItem("relay-v1", JSON.stringify(items));
+      if (!shared) localStorage.setItem(storageKey, JSON.stringify(items));
       if (shared || create) {
-        const data = await team(create ? "POST" : "PUT", items, version);
+        const data = await team(
+          create ? "POST" : "PUT",
+          items,
+          version,
+          teamName,
+        );
         if (create) {
           D(false);
-          location.replace(root + "/#team/" + data.id + "/" + data.key);
+          location.replace(root + "/#team/" + data.id);
           return;
         }
         W(data.version);
@@ -359,6 +414,13 @@ function App() {
           <Globe />
           {env}
           <ChevronDown />
+        </button>
+        <button
+          className="account"
+          aria-label={user ? "Account" : "Log in / Register"}
+          onClick={() => M("Account")}
+        >
+          {user ? user.email[0].toUpperCase() : "Log in"}
         </button>
         <button className="share" onClick={() => M("Share")}>
           <Users />
@@ -742,7 +804,9 @@ function App() {
                 <X />
               </button>
             </div>
-            {modal === "Environment" ? (
+            {modal === "Account" ? (
+              <Account user={user} dialog />
+            ) : modal === "Environment" ? (
               <>
                 <p>
                   Private variables disappear on reload. Use one Key: value per
@@ -771,7 +835,7 @@ function App() {
               <>
                 <p>
                   {shared
-                    ? "Shared requests sync every six seconds. Review targets before sending."
+                    ? "Saved changes sync automatically. Review targets before sending."
                     : "Personal requests are saved in this browser."}
                 </p>
                 {shared && <a href="/">Open personal workspace</a>}
@@ -779,6 +843,17 @@ function App() {
                   <Users />
                   Team sharing
                 </button>
+              </>
+            ) : shared && !key ? (
+              <>
+                <strong>{teamName}</strong>
+                <p>Your access · {role}</p>
+                {role === "owner" ? (
+                  <Invite />
+                ) : (
+                  <p>Only the workspace owner can invite members.</p>
+                )}
+                <a href="/">Personal workspace</a>
               </>
             ) : shared ? (
               <>
@@ -805,8 +880,20 @@ function App() {
                   Copy viewer link
                 </button>
               </>
+            ) : !user ? (
+              <Account user={user} dialog />
             ) : (
               <>
+                <label>
+                  Workspace name
+                  <input
+                    className="outline"
+                    aria-label="Workspace name"
+                    maxLength={64}
+                    value={teamName}
+                    onChange={(e) => nameSet(e.target.value)}
+                  />
+                </label>
                 <p>
                   Create a team copy of all collections, including URLs,
                   headers, bodies and notes. Remove secrets first. Auth, private
@@ -828,4 +915,4 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<Session App={App} />);

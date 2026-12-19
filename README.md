@@ -6,9 +6,17 @@ Relay | API workspace
 
 Browser (React + Vite) → target HTTP API, directly, with cookies omitted. No public forwarding endpoint. Browser CORS, mixed content and private-network restrictions apply. A same-origin sample API supports testing without third-party traffic.
 
-Browser → Vercel Function → private Vercel Blob. Personal work stays in localStorage. Sharing creates a snapshot with a random edit capability and a derived read capability. The URL fragment stays out of HTTP referrers. Bearer links grant access to anyone holding them. Share only with trusted teammates. No individual accounts, link revocation or per-user audit yet. Use synthetic data. Never put secrets in saved URL, body, comments or headers. Dedicated authentication values and environment values stay in browser memory. Inspect a shared request before sending it, including variable destinations.
+Browser → Vercel Function → private Vercel Blob. Passwords use salted scrypt. The server stores hashes of opaque, revocable, seven-day session tokens. Personal requests stay in browser storage per email. Sign out on shared computers and avoid persisting sensitive values. Existing legacy bearer URLs retain their previous permissions. Create an account workspace for membership controls.
 
-Clients poll when visible, compare versions and keep unsaved edits on conflict. Whole-workspace conditional writes suit small teams. Polling consumes function and storage quotas. For larger teams use authenticated membership, per-request revisions and database change subscriptions.
+Register, then select Share → Create team workspace. Owners invite viewers or editors by email. The recipient opens the single-use link within 48 hours, signs in with the invited address and accepts. Membership appears in the account menu. Addresses on self-registration are unverified. The invite token proves access to the invitation. Never forward invitation links.
+
+Save publishes an invalidation over server-sent events. Optional Upstash REST pub/sub relays events across instances using KV_REST_API_URL and KV_REST_API_TOKEN. The fallback checks Blob metadata approximately every two seconds per stream. Concurrent edits keep the unsaved draft and reject stale writes. Streams reconnect automatically.
+
+## Operations
+
+Configure private BLOB_READ_WRITE_TOKEN and server-only BREVO_SMTP_LOGIN, BREVO_SMTP_KEY and BREVO_FROM. Use a Brevo verified sender. Update the public invitation origin in lib/invite.js if changing domains. Keep production credentials out of pull requests. For local development use vercel dev with private development storage. Never use production credentials in CI.
+
+GitHub Actions runs npm ci, npm run verify and the two-browser test on main pushes and pull requests. Vercel Git integration builds main for production, independently repeating the unit and integration tests before the Vite build. A failed Vercel build leaves the prior production deployment live. Run node --experimental-test-module-mocks browser.test.mjs after building with Chrome installed. The tests use in-memory storage and a mock mail transport.
 
 ## Research and scope
 
@@ -20,5 +28,6 @@ Clients poll when visible, compare versions and keep unsaved edits on conflict. 
 - [Storage](https://vercel.com/docs/vercel-blob/using-blob-sdk) requires a connected private store with BLOB_READ_WRITE_TOKEN.
 
 Run npm ci, npm test and npm run build. Use vercel dev for functions. Production uses Vite static output plus Node functions.
+
 
 

@@ -1,48 +1,88 @@
-import { get, put } from "@vercel/blob";
-import { createHash, randomBytes } from "node:crypto";
-const hash = (x) => createHash("sha256").update(x).digest("hex");
-export default async function team(req, res) {
-  res.setHeader("Cache-Control", "private, no-store");
-  const fail = (status, error) => res.status(status).json({ error });
-  if (!process.env.BLOB_READ_WRITE_TOKEN)
-    return fail(503, "Team storage is not connected.");
-  try {
-    const create = req.method === "POST";
-    const key = create
-      ? randomBytes(32).toString("hex")
-      : req.headers.authorization?.split(" ")[1];
-    if (!/^[a-f0-9]{64}$/.test(key)) return fail(403, "Invalid link");
-    const viewer = hash("view" + key);
-    const id = create ? hash(key) : req.query.id;
-    if (!/^[a-f0-9]{64}$/.test(id)) return fail(400, "Invalid workspace");
-    const path = "teams/" + id + ".json";
-    let prior;
-    if (!create) {
-      prior = await get(path, { access: "private", useCache: false });
-      if (!prior) return fail(404, "Workspace unavailable");
-      // Compressed GET responses prefix the storage ETag with W/.
-      prior.blob.etag = prior.blob.etag.replace(/^W\//, "");
-      const data = await new Response(prior.stream).json();
-      const edit = id === hash(key);
-      if (!edit && hash(key) !== data.read) return fail(403, "Access denied");
-      if (req.method === "GET")
-        return res.json({
-          doc: data.doc,
-          version: prior.blob.etag,
-          viewer: edit ? viewer : null,
-        });
-      if (!edit || req.method !== "PUT") return fail(403, "View only");
-      if (prior.blob.etag !== req.body.version)
-        return fail(
-          409,
-          "Another member saved first. Reload or export your draft.",
-        );
-    }
-    const doc = req.body?.doc;
-    if (
-      !Array.isArray(doc?.items) ||
-      !doc.items.length ||
-      !doc.items.every((r) =>
+import {
+  check,
+  endpoint,
+  hash,
+  read,
+  remember,
+  session,
+  token,
+  write,
+} from "../lib/storage.js";
+import { stream, publish } from "../lib/events.js";
+import { invite, accept } from "../lib/invite.js";
+const revision = (doc) => hash(JSON.stringify(doc));
+export default endpoint(async (req, res) => {
+  const action = req.query.action;
+  const create = req.method === "POST" && !action;
+  const id = create ? token() : req.query.id;
+  check(
+    typeof id === "string" && /^[a-f0-9]{64}$/.test(id),
+    400,
+    "Invalid workspace.",
+  );
+  const path = "teams/" + id + ".json";
+  const [user, record] = await Promise.all([
+    session(req),
+    create ? null : read(path),
+  ]);
+  if (create || action === "invite" || action === "accept")
+    check(user, 401, "Log in to continue.");
+  const account = user && hash(user.data.email);
+  const data = create
+    ? {
+        name: String(req.body.name || "Team workspace").slice(0, 64),
+        members: { [account]: "owner" },
+        invites: {},
+      }
+    : record?.data;
+  check(data, 404, "Workspace not found.");
+  if (action === "accept" && req.method === "POST") {
+    await accept(req, user, record, id, path);
+    return res.json({ id });
+  }
+  const key = req.headers.authorization?.split(" ")[1];
+  const legacy = data.read && key && /^[a-f0-9]{64}$/.test(key);
+  const role =
+    data.members?.[account] ||
+    (legacy &&
+      (hash(key) === id
+        ? "editor"
+        : hash(key) === data.read
+          ? "viewer"
+          : null));
+  check(
+    role,
+    user || key ? 403 : 401,
+    user ? "Access denied." : "Log in with a member account.",
+  );
+  if (action === "invite" && req.method === "POST") {
+    check(role === "owner", 403, "Only owners can invite members.");
+    await invite(req, user, record, id, path);
+    return res.json({ sent: true });
+  }
+  if (req.method === "GET") {
+    if (action === "stream") return stream(res, id, record.etag);
+    return res.json({
+      doc: data.doc,
+      version: revision(data.doc),
+      role,
+      name: data.name,
+      viewer: legacy && role === "editor" ? hash("view" + key) : null,
+    });
+  }
+  check(role !== "viewer", 403, "View only");
+  check(create || req.method === "PUT", 405, "Invalid method.");
+  if (!create)
+    check(
+      revision(data.doc) === req.body?.version,
+      409,
+      "Another member saved first. Export your draft before reloading.",
+    );
+  const items = req.body?.doc?.items;
+  check(
+    Array.isArray(items) &&
+      items.length &&
+      items.every((r) =>
         [
           "id",
           "name",
@@ -54,25 +94,18 @@ export default async function team(req, res) {
           "note",
           "expected",
         ].every((k) => typeof r?.[k] === "string"),
-      )
-    )
-      return fail(400, "Invalid requests");
-    const body = JSON.stringify({
-      doc: { items: doc.items },
-      read: hash(viewer),
-    });
-    if (Buffer.byteLength(body) > 500000)
-      return fail(413, "Workspace exceeds 500 KB");
-    const saved = await put(path, body, {
-      access: "private",
-      addRandomSuffix: false,
-      contentType: "application/json",
-      ...(create ? {} : { allowOverwrite: true, ifMatch: prior.blob.etag }),
-    });
-    return res.json({ id, key, viewer, version: saved.etag });
-  } catch (e) {
-    if (/precondition|etag/i.test(e.name + e.message))
-      return fail(409, "Workspace changed. Reload before saving.");
-    return fail(500, "Workspace storage failed. Retry shortly.");
-  }
-}
+      ),
+    400,
+    "Invalid request list.",
+  );
+  data.doc = { items };
+  check(
+    Buffer.byteLength(JSON.stringify(data.doc)) <= 500000,
+    413,
+    "Workspace exceeds 500 KB.",
+  );
+  await write(path, data, record?.etag);
+  if (create) await remember(user, id, data.name);
+  else await publish(id);
+  return res.json({ id, version: revision(data.doc) });
+});
