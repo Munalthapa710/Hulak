@@ -1,0 +1,22 @@
+{
+  "dependencies": {
+    "@vercel/blob": "^3.0.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "node --test core.test.mjs",
+    "dev": "vite"
+  },
+  "name": "relay-api-workspace",
+  "private": "true",
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "vercel": "69.5.1"
+  }
+}
