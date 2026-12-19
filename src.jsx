@@ -6,7 +6,8 @@ import { SpecStudio } from "./SpecStudio.jsx";
 import { GrpcTool } from "./GrpcTool.jsx";
 import { CodeSamples as Snippet } from "./CodeSamples.jsx";
 import { DataRunner as Runner } from "./DataRunner.jsx";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Star } from "lucide-react";
+import { Jump, JsonExplorer, matches } from "./Navigate.jsx";
 import { Wrench } from "lucide-react";
 import { DesktopTool } from "./DesktopTool.jsx";
 import { agentFetch } from "./desktop.js";
@@ -92,6 +93,9 @@ const defaults = [
   make("List projects", projects, "GET", sample + "?resource=projects"),
   make("Create project", projects, "POST", sample + "?resource=projects", "{}"),
 ];
+defaults.forEach((item, index) => {
+  item.id = "relay-demo-" + index;
+});
 const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
   personalKey = "relay-v1";
@@ -153,6 +157,27 @@ function App({ user }) {
     toast("Variables saved");
   }
   const initial = shared ? [] : local ? JSON.parse(local) : defaults;
+  const starKey = varKey + ":favorites";
+  const [stars, mark] = useState(() => {
+      try {
+        const ids = JSON.parse(localStorage.getItem(starKey));
+        return Array.isArray(ids) ? ids : [];
+      } catch {
+        return [];
+      }
+    }),
+    [onlyStars, filterStars] = useState(false);
+  function toggleStar(id) {
+    const next = stars.includes(id)
+      ? stars.filter((x) => x !== id)
+      : [...stars, id];
+    mark(next);
+    try {
+      localStorage.setItem(starKey, JSON.stringify(next));
+    } catch {
+      toast("Favorites will last for this session only");
+    }
+  }
   const [settings, Settings] = useState({ timeout: 30, redirect: true }),
     [examples, Examples] = useState({});
   const [role, roleSet] = useState("viewer"),
@@ -329,6 +354,7 @@ function App({ user }) {
     open(i);
     C(collapsed.filter((g) => g !== group));
     F("");
+    filterStars(false);
     S("Collections");
   }
   async function save(create = false, published = teamRows) {
@@ -501,7 +527,13 @@ function App({ user }) {
           pass: outcome.pass,
         },
       }));
-      H((prev) => [{ ...i, time, status: res.status }, ...prev].slice(0, 50));
+      const { id, name, method, group } = i;
+      H((prev) =>
+        [
+          { id, name, method, group, url: i.url, time, status: res.status },
+          ...prev,
+        ].slice(0, 50),
+      );
       return {
         pass: outcome.pass,
         time,
@@ -580,7 +612,10 @@ function App({ user }) {
   useEffect(() => {
     function shortcut(e) {
       if (!r || modal || !(e.metaKey || e.ctrlKey)) return;
-      if (e.key === "Enter") {
+      if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        M("Quick search");
+      } else if (e.key === "Enter") {
         e.preventDefault();
         if (!busy) send(r);
       } else if (e.key.toLowerCase() === "s") {
@@ -624,6 +659,16 @@ function App({ user }) {
     );
   const pairs = paramsFor(r).filter((x) => x.enabled);
   const groups = [...new Set(items.map((i) => i.group))];
+  const filtered = items.filter(
+    (i) => (!onlyStars || stars.includes(i.id)) && matches(i, filter),
+  );
+  const recent = history.filter((i) => matches(i, filter));
+  function choose(name) {
+    if (name === "Scripts") {
+      T("Scripts");
+      M("");
+    } else M(name);
+  }
   const code = result?.[output.toLowerCase()] || "";
   return (
     <>
@@ -646,6 +691,15 @@ function App({ user }) {
           {shared ? "Team" : "Personal"} workspace <ChevronDown />
         </button>
         <span className="grow" />
+        <button
+          className="quickJump"
+          aria-label="Quick search"
+          title="Find requests and tools (Ctrl or Cmd + K)"
+          onClick={() => M("Quick search")}
+        >
+          <Search />
+          <span>Ctrl K</span>
+        </button>
         <small className="sync">{shared ? sync : "Local session"}</small>
         <button
           aria-label="Tools"
@@ -689,17 +743,34 @@ function App({ user }) {
               <button
                 key={s}
                 className={section === s ? "on" : ""}
-                onClick={() => S(s)}
+                onClick={() => {
+                  S(s);
+                  F("");
+                }}
               >
                 {j ? <History /> : <Layers />}
                 {s}
               </button>
             ))}
           </div>
+          <button
+            className="mobileJump"
+            onClick={() => {
+              L(false);
+              M("Quick search");
+            }}
+          >
+            <Search />
+            Quick search
+          </button>
           <label className="search">
             <Search />
             <input
-              placeholder="Search requests"
+              placeholder={
+                section === "History"
+                  ? "Search history or status"
+                  : "Search requests"
+              }
               value={filter}
               onChange={(e) => F(e.target.value)}
             />
@@ -707,7 +778,22 @@ function App({ user }) {
           <div className="row">
             <strong>{section}</strong>
             <span className="grow" />
-            {!view && (
+            {section === "History" ? (
+              <button disabled={!history.length} onClick={() => H([])}>
+                Clear history
+              </button>
+            ) : (
+              <button
+                className="pinFilter"
+                title="Favorites only"
+                aria-label="Favorites only"
+                aria-pressed={onlyStars}
+                onClick={() => filterStars(!onlyStars)}
+              >
+                <Star fill={onlyStars ? "currentColor" : "none"} />
+              </button>
+            )}
+            {!view && section === "Collections" && (
               <button
                 title="New collection"
                 onClick={() => {
@@ -721,27 +807,34 @@ function App({ user }) {
           </div>
           <div className="tree">
             {section === "History" ? (
-              history.length ? (
-                history.map((i, j) => (
-                  <button key={j} onClick={() => open(i)}>
+              recent.length ? (
+                recent.map((i, j) => (
+                  <button
+                    key={j}
+                    disabled={!items.some((item) => item.id === i.id)}
+                    onClick={() => open(i)}
+                  >
                     <em className={i.method}>{i.method}</em>
                     {i.name} · {i.status}
                   </button>
                 ))
               ) : (
-                <p>No requests sent yet.</p>
+                <p>
+                  {history.length
+                    ? "No matching history."
+                    : "No requests sent yet."}
+                </p>
               )
+            ) : !filtered.length ? (
+              <p>
+                {onlyStars
+                  ? "No matching favorites. Use the star next to a request."
+                  : "No matching requests."}
+              </p>
             ) : (
               groups.map((g) => {
-                const list = items.filter(
-                  (i) =>
-                    i.group === g &&
-                    [i.name, i.group, i.method, i.url]
-                      .join(" ")
-                      .toLowerCase()
-                      .includes(filter.toLowerCase()),
-                );
-                const closed = collapsed.includes(g) && !filter;
+                const list = filtered.filter((i) => i.group === g);
+                const closed = collapsed.includes(g) && !filter && !onlyStars;
                 return (
                   list.length > 0 && (
                     <section key={g}>
@@ -768,14 +861,27 @@ function App({ user }) {
                       </div>
                       {!closed &&
                         list.map((i) => (
-                          <button
-                            className={"entry " + (i === r ? "selected" : "")}
-                            key={i.id}
-                            onClick={() => open(i)}
-                          >
-                            <em className={i.method}>{i.method}</em>
-                            {i.name}
-                          </button>
+                          <div className="requestRow" key={i.id}>
+                            <button
+                              className={"entry " + (i === r ? "selected" : "")}
+                              onClick={() => open(i)}
+                            >
+                              <em className={i.method}>{i.method}</em>
+                              <span>{i.name}</span>
+                            </button>
+                            <button
+                              className="pin"
+                              aria-label={"Favorite " + i.name}
+                              aria-pressed={stars.includes(i.id)}
+                              onClick={() => toggleStar(i.id)}
+                            >
+                              <Star
+                                fill={
+                                  stars.includes(i.id) ? "currentColor" : "none"
+                                }
+                              />
+                            </button>
+                          </div>
                         ))}
                     </section>
                   )
@@ -1017,7 +1123,7 @@ function App({ user }) {
               )}
             </div>
             <div className="tabs">
-              {["Body", "Headers", "Raw", "Test"].map((s) => (
+              {["Body", "Tree", "Headers", "Raw", "Test"].map((s) => (
                 <button
                   key={s}
                   className={output === s ? "active" : ""}
@@ -1027,7 +1133,9 @@ function App({ user }) {
                 </button>
               ))}
               <span className="grow" />
-              <ResponseTools {...{ result, query, Q, wrap }} W={Wp} />
+              {output !== "Tree" && (
+                <ResponseTools {...{ result, query, Q, wrap }} W={Wp} />
+              )}
               <Capture result={result} onCapture={capture} />
               <button
                 title="Copy response"
@@ -1037,7 +1145,7 @@ function App({ user }) {
                 <Copy />
               </button>
             </div>
-            {query !== null && (
+            {output !== "Tree" && query !== null && (
               <div className="row findResponse">
                 <Search />
                 <input
@@ -1051,45 +1159,49 @@ function App({ user }) {
                 </button>
               </div>
             )}
-            <div className={"code " + (wrap ? "wrapped" : "")}>
-              {busy
-                ? "Sending…"
-                : result?.error ||
-                  (!result
-                    ? "Send a request to inspect the response."
-                    : code
-                      ? code.split("\n").map((line, n) =>
-                          query &&
-                          !line
-                            .toLowerCase()
-                            .includes(query.toLowerCase()) ? null : (
-                            <div key={n}>
-                              <span>{n + 1}</span>
-                              {line
-                                .split(
-                                  /("(?:[^"\\]|\\.)*"|\btrue\b|\bfalse\b|\bnull\b|\b\d+\b)/g,
-                                )
-                                .map((v, j, a) => (
-                                  <span
-                                    key={j}
-                                    className={
-                                      j % 2
-                                        ? a[j + 1]?.startsWith(":")
-                                          ? "key"
-                                          : v.startsWith('"')
-                                            ? "str"
-                                            : "num"
-                                        : ""
-                                    }
-                                  >
-                                    {v}
-                                  </span>
-                                ))}
-                            </div>
-                          ),
-                        )
-                      : "Empty response")}
-            </div>
+            {output === "Tree" && result && !result.error && !busy ? (
+              <JsonExplorer key={r.id} raw={result.raw} copy={copy} />
+            ) : (
+              <div className={"code " + (wrap ? "wrapped" : "")}>
+                {busy
+                  ? "Sending…"
+                  : result?.error ||
+                    (!result
+                      ? "Send a request to inspect the response."
+                      : code
+                        ? code.split("\n").map((line, n) =>
+                            query &&
+                            !line
+                              .toLowerCase()
+                              .includes(query.toLowerCase()) ? null : (
+                              <div key={n}>
+                                <span>{n + 1}</span>
+                                {line
+                                  .split(
+                                    /("(?:[^"\\]|\\.)*"|\btrue\b|\bfalse\b|\bnull\b|\b\d+\b)/g,
+                                  )
+                                  .map((v, j, a) => (
+                                    <span
+                                      key={j}
+                                      className={
+                                        j % 2
+                                          ? a[j + 1]?.startsWith(":")
+                                            ? "key"
+                                            : v.startsWith('"')
+                                              ? "str"
+                                              : "num"
+                                          : ""
+                                      }
+                                    >
+                                      {v}
+                                    </span>
+                                  ))}
+                              </div>
+                            ),
+                          )
+                        : "Empty response")}
+              </div>
+            )}
           </div>
         </article>
       </main>
@@ -1104,6 +1216,7 @@ function App({ user }) {
             className={
               [
                 "Tools",
+                "Quick search",
                 "Collaboration",
                 "Members",
                 ...workTools.map((t) => t[0]),
@@ -1130,15 +1243,23 @@ function App({ user }) {
                 <X />
               </button>
             </div>
-            {modal === "Tools" ? (
-              <ToolGrid
-                choose={(name) => {
-                  if (name === "Scripts") {
-                    T("Scripts");
-                    M("");
-                  } else M(name);
-                }}
+            {modal === "Quick search" ? (
+              <Jump
+                {...{ items, stars, open, choose }}
+                close={() => M("")}
+                tools={[
+                  ...workTools,
+                  ...[
+                    "Variables",
+                    "Collection runner",
+                    "Documentation",
+                    "Request settings",
+                    "cURL",
+                  ].map((name) => [name, null, "Workspace"]),
+                ]}
               />
+            ) : modal === "Tools" ? (
+              <ToolGrid choose={choose} />
             ) : modal === "Vault" ? (
               <Vault storageKey={varKey} {...{ vault, setVault }} />
             ) : modal === "Spec Studio" ? (

@@ -53,6 +53,62 @@ try {
   a.setDefaultTimeout(10000);
   await a.goto(base);
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await click(a, "Tree");
+  await a.locator(".jsonField").filter({ hasText: "data" }).click();
+  await a.locator(".jsonField").first().click();
+  await a.getByPlaceholder("Filter keys at this level").fill("name");
+  assert.equal(await a.locator(".jsonField").count(), 1);
+  await a
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  await click(a, "Copy path /data/0/name");
+  assert.equal(
+    await a.evaluate(() => navigator.clipboard.readText()),
+    "/data/0/name",
+  );
+  await click(a, "Copy value /data/0/name");
+  assert.equal(
+    await a.evaluate(() => navigator.clipboard.readText()),
+    "Maya Sharma",
+  );
+  await click(a, "Root");
+  await click(a, "History");
+  await a.getByPlaceholder("Search history or status").fill("404");
+  await a.getByText("No matching history.").waitFor();
+  await a.getByPlaceholder("Search history or status").fill("200 users");
+  assert.equal(await a.locator(".tree button").count(), 1);
+  await click(a, "Clear history");
+  await a.getByText("No requests sent yet.").waitFor();
+  await click(a, "Collections");
+  await a.getByPlaceholder("Search requests").fill("");
+  await click(a, "Favorite Get user by ID");
+  await a.reload();
+  await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await click(a, "Favorites only");
+  assert.equal(await a.locator(".tree .entry").count(), 1);
+  await click(a, "Favorites only");
+  await a.keyboard.press("Control+k");
+  await a.keyboard.press("Enter");
+  assert.equal(
+    await a.getByLabel("Request name").inputValue(),
+    "Get user by ID",
+  );
+  await click(a, "Quick search");
+  await a
+    .getByRole("combobox", { name: "Find requests and tools" })
+    .fill("get list users");
+  await a.keyboard.press("Enter");
+  assert.equal(await a.getByLabel("Request name").inputValue(), "List users");
+  await a.keyboard.press("Control+k");
+  await a
+    .getByRole("combobox", { name: "Find requests and tools" })
+    .fill("vault");
+  await a.keyboard.press("Enter");
+  await a.getByLabel("Vault passphrase").waitFor();
+  await click(a, "Close");
+  console.log(
+    "JSON navigation and clipboard, history, favorites and quick search passed",
+  );
   const tools = async (name) => {
     await click(a, "Tools");
     await a.locator(".toolGrid button").filter({ hasText: name }).click();

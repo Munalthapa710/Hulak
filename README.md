@@ -2,6 +2,14 @@
 
 Relay | API workspace
 
+## Everyday shortcuts
+
+Press Ctrl+K or Cmd+K to find a request or tool. Use the arrow keys and Enter to open a result, or Escape to close. On a phone, open the collections drawer and select Quick search. Search accepts several terms in any order, such as `GET users`. Opening a result never sends the request.
+
+Star a request to put it first in quick search. Select the star beside Collections to show only favorites. Favorites are browser-local and scoped to your account and workspace. History filters the last 50 completed requests by method, name, URL, collection or status. Opening a history entry selects the current request. Clear history removes the list for this tab.
+
+After sending a JSON request, select Tree in the response panel. Open objects or arrays, filter keys at the current level and copy a value or its JSON Pointer, such as `/data/0/name`. The pointer uses RFC 6901 escaping. It differs from the dot-and-bracket syntax in assertions.
+
 ## Architecture
 
 Browser (React + Vite) → target HTTP API, directly, with cookies omitted. No public forwarding endpoint. Browser CORS, mixed content and private-network restrictions apply. A same-origin sample API supports testing without third-party traffic.
