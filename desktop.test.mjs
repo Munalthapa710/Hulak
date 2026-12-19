@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { startAgent } from "./public/relay-agent.mjs";
+import { agentFetch } from "./desktop.js";
+
+const origin = "http://127.0.0.1:4167";
+const production = "https://relay-api-lab-7c26.vercel.app";
+const stop = (s) => {
+  s.closeAllConnections();
+  s.close();
+};
+test("agent requires explicit target origins", async () => {
+  for (const targets of [
+    [],
+    ["*"],
+    ["https://user:pass@example.org"],
+    ["http://localhost/path"],
+    ["https://*.example.org"],
+  ])
+    await assert.rejects(startAgent(targets, 0));
+});
+test("loopback agent authorizes browser callers and streams local responses without following redirects", async (t) => {
+  let hits = 0;
+  const echo = createServer(async (req, res) => {
+    hits++;
+    if (req.url === "/wait") {
+      return;
+    }
+    if (req.url === "/redirect") {
+      res.writeHead(307, { Location: "/unexpected" });
+      res.end();
+      return;
+    }
+    if (req.url === "/empty") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (req.url === "/large") {
+      res.end(Buffer.alloc(2000001));
+      return;
+    }
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    res.writeHead(201, {
+      "Content-Type": "application/json",
+      "set-cookie": "hidden=secret",
+      "X-Trace": "sample",
+    });
+    res.end(
+      JSON.stringify({
+        method: req.method,
+        url: req.url,
+        body: Buffer.concat(chunks).toString(),
+        headers: req.headers,
+      }),
+    );
+  });
+  await new Promise((resolve) => echo.listen(0, "127.0.0.1", resolve));
+  t.after(() => stop(echo));
+  const target = "http://127.0.0.1:" + echo.address().port;
+  const { code, server, port, targets } = await startAgent([target], 0);
+  t.after(() => stop(server));
+  assert.equal(server.address().address, "127.0.0.1");
+  const agent = { code, targets, port },
+    local = "http://127.0.0.1:" + port;
+  const native = globalThis.fetch;
+  const call = (route, body, headers = {}, method = "POST") =>
+    native(local + "/v1/" + route, {
+      method,
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + code,
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+  for (const source of [origin, production]) {
+    const pre = await call("pair", undefined, { Origin: source }, "OPTIONS");
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers.get("access-control-allow-origin"), source);
+    assert.deepEqual(
+      (await (await call("pair", {}, { Origin: source })).json()).targets,
+      [target],
+    );
+  }
+  assert.equal(
+    (await call("pair", {}, { Origin: production + ".evil.test" })).status,
+    403,
+  );
+  assert.equal(
+    (await call("pair", {}, { Authorization: "Bearer bad" })).status,
+    401,
+  );
+  assert.equal(
+    (
+      await call("fetch", {
+        url: local,
+        method: "GET",
+        headers: [],
+        body: null,
+      })
+    ).status,
+    403,
+  );
+  for (const k of ["host", "cookie", "connection", "x-forwarded-host"]) {
+    assert.equal(
+      (
+        await call("fetch", {
+          url: target,
+          method: "GET",
+          headers: [[k, "x"]],
+          body: null,
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(hits, 0);
+  // Node's native fetch has no browser origin. Supply just that browser header for the loopback leg.
+  t.mock.method(globalThis, "fetch", (url, init) =>
+    String(url).startsWith(local + "/v1/")
+      ? native(url, { ...init, headers: { ...init.headers, Origin: origin } })
+      : native(url, init),
+  );
+  const response = await agentFetch(agent, target + "/echo?foo=1", {
+    method: "POST",
+    headers: { Authorization: "Bearer target-only" },
+    body: "Hi नमस्ते",
+  });
+  assert.ok(response instanceof Response);
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get("set-cookie"), null);
+  assert.equal(response.headers.get("x-trace"), "sample");
+  const echoed = await response.json();
+  assert.equal(echoed.url, "/echo?foo=1");
+  assert.equal(echoed.headers.authorization, "Bearer target-only");
+  assert.equal(echoed.body, "Hi नमस्ते");
+  assert.ok(!JSON.stringify(echoed).includes(code));
+  const form = new FormData();
+  form.append("f", new File(["hello"], "note.txt"));
+  const upload = await (
+    await agentFetch(agent, target, { method: "POST", body: form })
+  ).json();
+  assert.match(
+    upload.headers["content-type"],
+    /multipart\/form-data; boundary=/,
+  );
+  assert.match(upload.body, /note.txt/);
+  assert.match(upload.body, /hello/);
+  assert.equal((await agentFetch(agent, target + "/empty")).status, 204);
+  const before = hits;
+  assert.equal(
+    (await agentFetch(agent, target + "/redirect", { redirect: "follow" }))
+      .status,
+    307,
+  );
+  assert.equal(hits, before + 1);
+  await assert.rejects(agentFetch(agent, target + "/large"), /2 MB|size limit/);
+  await assert.rejects(
+    agentFetch(agent, target + "/wait", { signal: AbortSignal.timeout(100) }),
+    (e) => e.name === "TimeoutError",
+  );
+  await assert.rejects(agentFetch(agent, local), /not allowed/);
+});

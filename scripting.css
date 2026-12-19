@@ -1,0 +1,62 @@
+.relay-script,
+.relay-flow {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  min-width: 0;
+}
+.relay-script {
+  padding-block: 10px;
+}
+.relay-script-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.relay-script-row .switch {
+  margin-right: auto;
+}
+.relay-script textarea {
+  height: 120px;
+  font-size: 13px;
+}
+.relay-flow fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+}
+.relay-flow legend {
+  font-weight: 600;
+  color: var(--accent);
+}
+.relay-flow .relay-script-row label {
+  flex: 1;
+  min-width: 95px;
+}
+.relay-flow .relay-script-row select {
+  flex: 1;
+  min-width: 90px;
+  max-width: none;
+}
+.relay-flow .relay-script-row input {
+  width: 100%;
+  margin-top: 5px;
+}
+.relay-flow .relay-script-row button:not(.primary) {
+  padding: 8px;
+}
+.relay-connector {
+  justify-self: center;
+  color: var(--accent);
+}
+.relay-flow p.GET {
+  color: #097546;
+}
+.relay-flow p.bad {
+  color: #ad2236;
+}

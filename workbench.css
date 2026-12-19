@@ -1,0 +1,139 @@
+.toolGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.toolGrid button {
+  border: 1px solid var(--line);
+  padding: 18px 14px;
+  text-align: left;
+  gap: 12px;
+  white-space: normal;
+}
+.toolGrid button > svg:first-child {
+  color: var(--accent);
+  background: #efedff;
+  border-radius: 9px;
+  padding: 9px;
+  width: 39px;
+  height: 39px;
+}
+.toolGrid span {
+  flex: 1;
+  display: grid;
+  gap: 5px;
+}
+.toolGrid small {
+  white-space: normal;
+}
+.toolGrid button > svg:last-child {
+  color: var(--muted);
+}
+.relayPanel,
+.relayPanel form,
+.relayPanel label {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.relayPanel label {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.relayPanel input,
+.relayPanel select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 10px;
+  font-weight: 400;
+}
+.relayPanel textarea {
+  height: 100px;
+}
+.relayFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.relayPanel code,
+.aiAnswer {
+  display: block;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f4f6fb;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.relayPanel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.relayPanel section {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.relayPanel a,
+.relayPanel section strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+}
+.relayLog {
+  max-height: 150px;
+  overflow: auto;
+  font-size: 13px;
+}
+.relayLog .row {
+  padding: 6px;
+}
+.relayBars {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  height: 55px;
+}
+.relayBars i {
+  width: 14px;
+  border-radius: 3px;
+}
+.workBtn {
+  color: var(--accent);
+  background: #efedff;
+}
+.workBtn.live {
+  background: #ddf8eb;
+  color: #00734f;
+}
+@media (max-width: 850px) {
+  .workBtn span {
+    display: none;
+  }
+  .workBtn {
+    display: flex !important;
+  }
+  .toolGrid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .toolGrid button {
+    padding: 11px;
+  }
+  .relayPanel .row {
+    flex-wrap: wrap;
+  }
+  .relayFields {
+    gap: 5px;
+  }
+  .relayFields label {
+    font-size: 11px;
+  }
+  .relayFields select,
+  .relayFields input {
+    padding: 7px 3px;
+  }
+}

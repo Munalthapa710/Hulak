@@ -1,0 +1,61 @@
+.desktop-agent,
+.desktop-agent label {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.desktop-agent form,
+.desktop-agent a {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.desktop-agent label {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  gap: 6px;
+}
+.desktop-agent input {
+  font-weight: 400;
+  min-height: 40px;
+}
+.desktop-agent form {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.desktop-agent a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.desktop-agent a:hover {
+  text-decoration: underline;
+}
+.desktop-agent pre,
+.desktop-agent ul {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: #f7f8fb;
+  border-radius: 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font:
+    13px/1.6 Consolas,
+    monospace;
+  list-style: none;
+  user-select: all;
+}
+.desktop-agent small {
+  white-space: normal;
+}
+.desktop-agent p[role="alert"] {
+  color: #af2434;
+}
+@media (max-width: 540px) {
+  .desktop-agent form {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}

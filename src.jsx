@@ -1,3 +1,18 @@
+import { Wrench } from "lucide-react";
+import { DesktopTool } from "./DesktopTool.jsx";
+import { agentFetch } from "./desktop.js";
+import { Scripts } from "./Scripts.jsx";
+import { runArmedScript } from "./scripting.js";
+import { Flows } from "./Flows.jsx";
+import { OAuthTool } from "./AdvancedAuth.jsx";
+import { SocketTool } from "./SocketTool.jsx";
+import {
+  ToolGrid,
+  Mocks,
+  Assistant,
+  tools as workTools,
+} from "./Workbench.jsx";
+import { Monitor, useMonitor } from "./Monitor.jsx";
 import { Options } from "./Options.jsx";
 import { selectRows, dynamic } from "./variables.js";
 import { BodyEditor } from "./BodyEditor.jsx";
@@ -89,6 +104,11 @@ async function team(method = "GET", items, version, name, variables) {
   return data;
 }
 function App({ user }) {
+  const [agent, setAgent] = useState(null),
+    monitor = useMonitor();
+  const liveTool = (modalName) =>
+    modalName === "Collection runner" || modalName === "Flows";
+
   const storageKey = user ? personalKey + ":" + user.email : personalKey;
   const local = localStorage.getItem(storageKey);
   const varKey = storageKey + ":variables:" + (shared ? id : "personal");
@@ -161,13 +181,7 @@ function App({ user }) {
     timer.current = setTimeout(() => N(""), 4800);
   }
   useEffect(() => {
-    if (
-      !shared ||
-      saving ||
-      modal === "Variables" ||
-      modal === "Collection runner"
-    )
-      return;
+    if (!shared || saving || modal === "Variables" || liveTool(modal)) return;
     let done = false,
       pending = false,
       again = false;
@@ -252,13 +266,7 @@ function App({ user }) {
       controller.abort();
       window.removeEventListener("focus", read);
     };
-  }, [
-    version,
-    dirty,
-    saving,
-    modal === "Variables",
-    modal === "Collection runner",
-  ]);
+  }, [version, dirty, saving, modal === "Variables", liveTool(modal)]);
   useEffect(() => {
     if (!shared && !local) send(defaults[0]);
   }, []);
@@ -339,7 +347,7 @@ function App({ user }) {
       G(false);
     }
   }
-  async function send(i) {
+  async function send(i, extraVars = {}) {
     if (busy) return;
     B(true);
     O("Body");
@@ -350,23 +358,27 @@ function App({ user }) {
       settings.timeout * 1000,
     );
     try {
+      const baseVars = { ...values(rows, i.group, env), ...extraVars };
+      const pre = await runArmedScript(i, "pre", { variables: baseVars });
+      const scriptVars = { ...baseVars, ...pre.variables };
       const [url, opts] = build(
         i,
-        values(rows, i.group, env),
+        scriptVars,
         auth[i.id],
         collectionAuth[i.group],
         files[i.id],
       );
       if (
         shared &&
-        (hasAuthorization(auth[i.id], collectionAuth[i.group]) ||
+        (agent ||
+          hasAuthorization(auth[i.id], collectionAuth[i.group]) ||
           Object.keys(files[i.id] || {}).length ||
           JSON.stringify(i).includes("{{")) &&
         !confirm("Send private values to " + new URL(url).origin + "?")
       )
         return;
       const start = performance.now(),
-        res = await fetch(url, {
+        res = await agentFetch(agent, url, {
           ...opts,
           redirect: settings.redirect ? "follow" : "error",
           signal: controller.signal,
@@ -399,6 +411,50 @@ function App({ user }) {
         raw,
         headers: res.headers,
       });
+      const after = await runArmedScript(i, "post", {
+        variables: scriptVars,
+        response: {
+          status: res.status,
+          time,
+          raw,
+          headers: Object.fromEntries(res.headers),
+        },
+      });
+      const checks = [...pre.tests, ...after.tests];
+      const logs = [...pre.logs, ...after.logs];
+      if (checks.some((x) => !x.pass)) outcome.pass = false;
+      outcome.summary = [
+        outcome.summary,
+        ...checks.map(
+          (x) =>
+            (x.pass ? "PASS " : "FAIL ") +
+            x.name +
+            (x.error ? " · " + x.error : ""),
+        ),
+        ...logs.map((x) => "Log · " + x),
+      ].join("\n");
+      if (Object.keys(after.variables).length) {
+        personal((prev) => [
+          ...prev.filter(
+            (v) =>
+              !(
+                v.scope === "Environment" &&
+                v.target === env &&
+                Object.hasOwn(after.variables, v.key)
+              ),
+          ),
+          ...Object.entries(after.variables).map(([key, value]) => ({
+            key,
+            value,
+            scope: "Environment",
+            target: env,
+            enabled: true,
+            private: true,
+            shared: false,
+          })),
+        ]);
+        toast("Script values saved for this session");
+      }
       R((prev) => ({
         ...prev,
         [i.id]: {
@@ -417,6 +473,8 @@ function App({ user }) {
       return {
         pass: outcome.pass,
         summary: res.status + " · " + time + " ms",
+        raw,
+        status: res.status,
       };
     } catch (e) {
       R((prev) => ({
@@ -553,6 +611,21 @@ function App({ user }) {
         </button>
         <span className="grow" />
         <small className="sync">{shared ? sync : "Local session"}</small>
+        <button
+          aria-label="Tools"
+          title="Advanced tools"
+          className={"workBtn " + (monitor.config || agent ? "live" : "")}
+          onClick={() => M("Tools")}
+        >
+          <Wrench />
+          <span>
+            {agent
+              ? "Agent connected"
+              : monitor.config
+                ? "Monitoring"
+                : "Tools"}
+          </span>
+        </button>
         <button
           title="Variables and environments"
           onClick={() => M("Variables")}
@@ -806,20 +879,26 @@ function App({ user }) {
             </button>
           </div>
           <div className="tabs">
-            {["Params", "Headers", "Body", "Auth", "Tests", "Notes"].map(
-              (s) => (
-                <button
-                  key={s}
-                  className={tab === s ? "active" : ""}
-                  onClick={() => T(s)}
-                >
-                  {s}
-                  {s === "Params" && pairs.length > 0 && (
-                    <small>{pairs.length}</small>
-                  )}
-                </button>
-              ),
-            )}
+            {[
+              "Params",
+              "Headers",
+              "Body",
+              "Auth",
+              "Tests",
+              "Scripts",
+              "Notes",
+            ].map((s) => (
+              <button
+                key={s}
+                className={tab === s ? "active" : ""}
+                onClick={() => T(s)}
+              >
+                {s}
+                {s === "Params" && pairs.length > 0 && (
+                  <small>{pairs.length}</small>
+                )}
+              </button>
+            ))}
           </div>
           <div className="editor">
             {tab === "Params" ? (
@@ -834,16 +913,23 @@ function App({ user }) {
                 }
               />
             ) : tab === "Auth" ? (
-              <AuthEditor
-                key={r.id}
-                auth={auth[r.id]}
-                setAuth={(value) => A((prev) => ({ ...prev, [r.id]: value }))}
-                collectionAuth={collectionAuth[r.group]}
-                setCollectionAuth={(value) =>
-                  CA((prev) => ({ ...prev, [r.group]: value }))
-                }
-                group={r.group}
-              />
+              <>
+                <button className="outline" onClick={() => M("OAuth 2.0")}>
+                  OAuth 2.0 · PKCE
+                </button>
+                <AuthEditor
+                  key={r.id}
+                  auth={auth[r.id]}
+                  setAuth={(value) => A((prev) => ({ ...prev, [r.id]: value }))}
+                  collectionAuth={collectionAuth[r.group]}
+                  setCollectionAuth={(value) =>
+                    CA((prev) => ({ ...prev, [r.group]: value }))
+                  }
+                  group={r.group}
+                />
+              </>
+            ) : tab === "Scripts" ? (
+              <Scripts key={r.id} {...{ r, change, view }} />
             ) : tab === "Tests" ? (
               <Assertions {...{ r, change, view }} />
             ) : (
@@ -961,14 +1047,14 @@ function App({ user }) {
         <div
           className="overlay"
           onMouseDown={(e) =>
-            e.target === e.currentTarget &&
-            !(modal === "Collection runner" && busy) &&
-            M("")
+            e.target === e.currentTarget && !(liveTool(modal) && busy) && M("")
           }
         >
           <div
             className={
               [
+                "Tools",
+                ...workTools.map((t) => t[0]),
                 "Variables",
                 "Collection runner",
                 "cURL",
@@ -986,13 +1072,63 @@ function App({ user }) {
               <span className="grow" />
               <button
                 aria-label="Close"
-                disabled={modal === "Collection runner" && busy}
+                disabled={liveTool(modal) && busy}
                 onClick={() => M("")}
               >
                 <X />
               </button>
             </div>
-            {modal === "Request settings" ? (
+            {modal === "Tools" ? (
+              <ToolGrid
+                choose={(name) => {
+                  if (name === "Scripts") {
+                    T("Scripts");
+                    M("");
+                  } else M(name);
+                }}
+              />
+            ) : modal === "Desktop Agent" ? (
+              <DesktopTool {...{ agent, setAgent }} />
+            ) : modal === "OAuth 2.0" ? (
+              <OAuthTool
+                onToken={(token) => {
+                  A((prev) => ({ ...prev, [r.id]: { type: "bearer", token } }));
+                  T("Auth");
+                  M("");
+                  toast("Bearer token applied for this session");
+                }}
+              />
+            ) : modal === "WebSocket" ? (
+              <SocketTool vars={values(rows, r.group, env)} />
+            ) : modal === "Flows" ? (
+              <Flows {...{ items, send, env }} />
+            ) : modal === "Hosted mocks" ? (
+              <Mocks {...{ user, copy }} login={() => M("Account")} />
+            ) : modal === "AI Assistant" ? (
+              <Assistant
+                {...{ r, result, user, view }}
+                apply={(rules) => {
+                  const next = [...(r.assertions || [])];
+                  for (const rule of rules)
+                    if (
+                      !next.some(
+                        (x) =>
+                          x.kind === rule.kind &&
+                          x.path === rule.path &&
+                          x.value === rule.value,
+                      )
+                    )
+                      next.push(rule);
+                  if (next.length > 32) return toast("Limit 32 checks");
+                  change({ assertions: next });
+                  M("");
+                  T("Tests");
+                }}
+                login={() => M("Account")}
+              />
+            ) : modal === "API monitor" ? (
+              <Monitor {...{ monitor, r }} />
+            ) : modal === "Request settings" ? (
               <Options
                 settings={settings}
                 update={Settings}

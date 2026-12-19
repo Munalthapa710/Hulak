@@ -1,0 +1,110 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Download, Monitor, Unplug } from "lucide-react";
+import { pairAgent } from "./desktop.js";
+import "./desktop.css";
+export function DesktopTool({ agent, setAgent }) {
+  const [code, setCode] = useState(""),
+    [busy, B] = useState(false),
+    [error, E] = useState("");
+  const request = useRef();
+  useEffect(() => () => request.current?.abort(), []);
+  async function connect(e) {
+    e.preventDefault();
+    B(true);
+    E("");
+    const controller = new AbortController();
+    request.current = controller;
+    const t = setTimeout(() => controller.abort(), 10000);
+    try {
+      const next = await pairAgent(code, controller.signal);
+      setCode("");
+      setAgent(next);
+    } catch (e) {
+      E(
+        controller.signal.aborted
+          ? "Pairing timed out. Check that the agent is running."
+          : e.message,
+      );
+    } finally {
+      clearTimeout(t);
+      B(false);
+    }
+  }
+  return (
+    <div className="desktop-agent">
+      <strong>
+        <Monitor />
+        {agent ? "Desktop agent connected" : "Send requests from this computer"}
+      </strong>
+      {agent ? (
+        <>
+          <p>
+            Only these API origins are allowed. A redirect returns its status
+            without following it.
+          </p>
+          <ul>
+            {agent.targets.map((t) => (
+              <li key={t}>
+                <code>{t}</code>
+              </li>
+            ))}
+          </ul>
+          <p>
+            Disconnect or reload this tab to switch back to browser requests.
+            Press Ctrl+C in the terminal to stop the agent and invalidate the
+            pairing code.
+          </p>
+          <button className="outline" onClick={() => setAgent(null)}>
+            <Unplug />
+            Disconnect agent
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            Use the local agent for APIs that block browser requests. It runs on
+            your computer, including when you use a shared workspace.
+          </p>
+          <a href="/relay-agent.mjs" download="relay-agent.mjs">
+            <Download />
+            Download Relay Agent for Node.js 24+
+          </a>
+          <p>
+            In the download folder, run this command with your own API origin.
+            Add other trusted origins separated by spaces. Omit paths and
+            credentials.
+          </p>
+          <pre>node relay-agent.mjs http://localhost:5000</pre>
+          <p>
+            Leave the terminal open. If prompted, allow local network access for
+            Relay. Only pair on a trusted computer. Review each request before
+            sending.
+          </p>
+          <form onSubmit={connect}>
+            <label>
+              Pairing code
+              <input
+                required
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                className="outline"
+                placeholder="Paste the terminal code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            <button className="primary" disabled={busy || !code.trim()}>
+              {busy ? "Connecting…" : "Connect agent"}
+            </button>
+          </form>
+          {error && <p role="alert">{error}</p>}
+        </>
+      )}
+      <small>
+        Session only · 2 MB upload and response limit · No cookies or automatic
+        redirects
+      </small>
+    </div>
+  );
+}

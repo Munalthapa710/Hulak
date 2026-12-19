@@ -1,0 +1,168 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+/>
+<title>Relay script isolation</title>
+<script>
+  // This page runs without allow-same-origin. Source is inserted only in the worker.
+  addEventListener("message", function start(event) {
+    if (
+      event.source !== parent ||
+      !event.ports[0] ||
+      typeof event.data?.source !== "string" ||
+      self === top ||
+      self.origin !== "null" ||
+      event.origin !== location.origin
+    )
+      return;
+    removeEventListener("message", start);
+    const port = event.ports[0];
+    let worker, timer, url;
+    function finish(result) {
+      worker?.terminate();
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+      port.postMessage(result);
+      port.close();
+    }
+    function workerMain() {
+      "use strict";
+      const reply = postMessage.bind(self);
+      for (const name of [
+        "fetch",
+        "XMLHttpRequest",
+        "WebSocket",
+        "WebTransport",
+        "EventSource",
+        "Worker",
+        "SharedWorker",
+        "BroadcastChannel",
+        "importScripts",
+        "indexedDB",
+        "caches",
+        "navigator",
+        "postMessage",
+      ]) {
+        for (let obj = self; obj; obj = Object.getPrototypeOf(obj)) {
+          if (Object.hasOwn(obj, name))
+            try {
+              Object.defineProperty(obj, name, {
+                value: undefined,
+                writable: false,
+                configurable: false,
+              });
+            } catch {}
+        }
+      }
+      self.onmessage = async ({ data }) => {
+        const variables = Object.create(null),
+          tests = [],
+          logs = [];
+        const vars = {
+          get: (key) =>
+            Object.hasOwn(variables, key)
+              ? variables[key]
+              : Object.hasOwn(data.variables || {}, key)
+                ? data.variables[key]
+                : undefined,
+          set: (key, value) => {
+            if (typeof key !== "string" || !/^[-a-zA-Z0-9_.]{1,100}$/.test(key))
+              throw Error("Invalid variable name");
+            variables[key] =
+              typeof value === "string" ? value : JSON.stringify(value);
+          },
+        };
+        const r = data.response;
+        const check = (pass, msg) => {
+          if (!pass) throw Error(msg);
+        };
+        const pm = {
+          variables: vars,
+          environment: vars,
+          response: r
+            ? {
+                code: r.status,
+                responseTime: r.time,
+                text: () => r.raw,
+                json: () => JSON.parse(r.raw),
+                headers: { get: (k) => r.headers?.[String(k).toLowerCase()] },
+                to: {
+                  have: {
+                    status: (code) =>
+                      check(r.status === code, "Unexpected status"),
+                  },
+                },
+              }
+            : undefined,
+          test: (name, fn) => {
+            if (tests.length >= 50) throw Error("Maximum 50 tests");
+            try {
+              const result = fn();
+              if (result?.then) throw Error("Use synchronous test callbacks");
+              check(result !== false, "Failed");
+              tests.push({ name, pass: true });
+            } catch (e) {
+              tests.push({ name, pass: false, error: e.message });
+            }
+          },
+          expect: (value) => {
+            const a = {
+              equal: (v) => check(value === v, "Values differ"),
+              include: (v) => check(value?.includes?.(v), "Missing value"),
+              below: (v) => check(value < v, "Above threshold"),
+              above: (v) => check(value > v, "Below threshold"),
+            };
+            a.to = a;
+            a.be = a;
+            return a;
+          },
+        };
+        const console = {
+          log: (...args) => {
+            if (logs.length < 50)
+              logs.push(
+                args
+                  .map((v) => String(v))
+                  .join(" ")
+                  .slice(0, 512),
+              );
+          },
+        };
+        try {
+          await (async function (pm, console) {
+            SCRIPT_GOES_HERE;
+          })(pm, console);
+          reply({ variables, tests, logs });
+        } catch (e) {
+          reply({ error: String(e?.message || e).slice(0, 300) });
+        }
+      };
+    }
+    try {
+      const source =
+        "(" +
+        workerMain
+          .toString()
+          .replace("SCRIPT_GOES_HERE", () => event.data.source) +
+        ")()";
+      url = URL.createObjectURL(
+        new Blob([source], { type: "text/javascript" }),
+      );
+      worker = new Worker(url);
+      timer = setTimeout(
+        () => finish({ error: "Script exceeded 1.5 seconds" }),
+        1500,
+      );
+      worker.onmessage = (e) => finish(e.data);
+      worker.onerror = (e) => {
+        e.preventDefault();
+        finish({ error: e.message || "Invalid script" });
+      };
+      worker.postMessage(event.data.context);
+    } catch {
+      finish({ error: "Script sandbox unavailable" });
+    }
+  });
+</script>

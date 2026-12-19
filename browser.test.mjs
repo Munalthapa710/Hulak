@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import demo from "./api/demo.js";
 import { auth, team, outbox } from "./fake.test.mjs";
+const { default: mocks } = await import("./api/mocks.js");
+const { default: mock } = await import("./api/mock.js");
 const server = await preview({
   plugins: [
     {
@@ -23,9 +25,13 @@ const server = await preview({
             res.setHeader("Content-Type", "application/json");
             res.end(JSON.stringify(data));
           };
-          await { "/api/team": team, "/api/auth": auth, "/api/demo": demo }[
-            u.pathname
-          ](req, res);
+          await {
+            "/api/mocks": mocks,
+            "/api/mock": mock,
+            "/api/team": team,
+            "/api/auth": auth,
+            "/api/demo": demo,
+          }[u.pathname](req, res);
         });
       },
     },
@@ -47,6 +53,57 @@ try {
   a.setDefaultTimeout(10000);
   await a.goto(base);
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  const tools = async (name) => {
+    await click(a, "Tools");
+    await a.locator(".toolGrid button").filter({ hasText: name }).click();
+  };
+  for (const name of [
+    "Desktop Agent",
+    "WebSocket",
+    "OAuth 2.0",
+    "AI Assistant",
+  ]) {
+    await tools(name);
+    await a
+      .locator("[role=dialog] .row strong")
+      .first()
+      .filter({ hasText: name })
+      .waitFor();
+    await click(a, "Close");
+  }
+  await tools("AI Assistant");
+  await click(a, "Analyze response");
+  await a.locator(".aiAnswer").waitFor();
+  await click(a, "Add selected checks to Tests");
+  await a.getByLabel("Check 1", { exact: true }).waitFor();
+  await tools("API monitor");
+  await click(a, "Start monitoring");
+  await a.locator(".relayLog").getByText("PASS").waitFor();
+  await click(a, "Stop monitoring");
+  await click(a, "Close");
+  await tools("Flows");
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Run flow");
+  await a
+    .locator(".relay-flow")
+    .getByText(/Passed/)
+    .nth(1)
+    .waitFor();
+  await click(a, "Close");
+  await click(a, "Scripts");
+  await click(a, "Post-response");
+  await click(a, "Insert example");
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Enable once");
+  await click(a, "Send");
+  await click(a, "Test");
+  await a
+    .locator(".code")
+    .getByText(/Successful response/)
+    .waitFor();
+  console.log(
+    "Advanced tools, monitor, two-step flow and isolated script passed",
+  );
   await click(a, "Variables");
   await click(a, "Add variable");
   await a
@@ -127,6 +184,17 @@ try {
   await click(a, "Log in / Register");
   await register(a, "owner@example.org");
   await a.getByLabel("Account", { exact: true }).waitFor();
+  await tools("Hosted mocks");
+  await a.getByLabel("Mock name").fill("Health");
+  await click(a, "Publish mock");
+  const mockURL = await a.locator(".relayPanel section code").innerText();
+  assert.deepEqual(await (await a.request.get(mockURL)).json(), { ok: true });
+  a.once("dialog", (d) => d.accept());
+  await click(a, "Revoke");
+  await a.locator(".relayPanel section").waitFor({ state: "detached" });
+  assert.equal((await a.request.get(mockURL)).status(), 404);
+  await click(a, "Close");
+  console.log("Mock publish, public response and revocation passed");
   await click(a, "Share");
   await click(a, "Create team workspace");
   await a.getByText("Synced").waitFor();

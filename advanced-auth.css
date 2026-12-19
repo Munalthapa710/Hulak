@@ -1,0 +1,60 @@
+.relay-protocol,
+.relay-protocol label {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.relay-protocol label {
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.relay-protocol input,
+.relay-protocol textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font:
+    13px/1.5 Consolas,
+    monospace;
+  padding: 9px 11px;
+}
+.relay-protocol input:read-only {
+  background: #f7f8fc;
+}
+.relay-protocol textarea {
+  height: 78px;
+}
+.relay-protocol-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.relay-protocol-fields label {
+  flex: 1 1 150px;
+}
+.relay-protocol-fields label:first-child {
+  flex: 2 1 230px;
+}
+.relay-protocol-fields button {
+  min-height: 39px;
+}
+.relay-events {
+  max-height: 24vh;
+  min-height: 110px;
+  overflow: auto;
+  background: #f8f9fc;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+.relay-events code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 5px 0 10px;
+}
+.relay-events small {
+  font-weight: 600;
+}
