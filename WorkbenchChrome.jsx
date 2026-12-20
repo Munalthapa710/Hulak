@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import {
   Layers,
   History,
@@ -14,31 +14,141 @@ import {
   X,
   PanelTop,
   Search,
+  Ellipsis,
+  Files,
+  BookOpen,
+  Table2,
+  Activity,
 } from "lucide-react";
 
-export function ActivityRail({ section, browse, choose, hidden }) {
+const shortcuts = [
+  [Braces, "Variables", "Environments"],
+  [FileCode2, "Spec Studio", "Specs"],
+  [Workflow, "Flows", "Flows"],
+  [ShieldCheck, "Vault", "Vault"],
+  [BookOpen, "Documentation", "Documents"],
+  [Table2, "Collection runner", "Datasets and runner"],
+  [Activity, "API monitor", "Monitors"],
+];
+export function ActivityRail({ section, browse, choose, hidden, storageKey }) {
+  const dialog = useRef(null);
+  const key = storageKey + ":sidebar";
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved)) return saved;
+    } catch {}
+    return shortcuts.slice(0, 4).map(([, name]) => name);
+  });
+  function toggle(name) {
+    const next = enabled.includes(name)
+      ? enabled.filter((k) => k !== name)
+      : [...enabled, name];
+    setEnabled(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {}
+  }
   return (
     <nav className="activityRail" aria-label="Workspace sections">
       {[
         [Layers, "Collections", "Items"],
         [History, "History", "History"],
-        [Braces, "Variables", "Envs"],
-        [FileCode2, "Spec Studio", "Specs"],
-        [Workflow, "Flows", "Flows"],
-        [ShieldCheck, "Vault", "Vault"],
+        [Files, "Local files", "Local files"],
+        ...shortcuts.filter(([, name]) => enabled.includes(name)),
       ].map(([Icon, name, label], i) => (
         <button
           key={name}
-          title={name}
-          aria-label={i < 2 ? name : "Open " + name}
-          aria-pressed={i < 2 ? !hidden && section === name : undefined}
-          onClick={() => (i < 2 ? browse(name) : choose(name))}
+          title={label}
+          aria-label={i < 3 ? name : "Open " + name}
+          aria-pressed={i < 3 ? !hidden && section === name : undefined}
+          onClick={() => (i < 3 ? browse(name) : choose(name))}
         >
           <Icon />
           {label}
         </button>
       ))}
+      <button
+        className="railMore"
+        title="Customize sidebar"
+        aria-label="Customize sidebar"
+        onClick={() => dialog.current.showModal()}
+      >
+        <Ellipsis />
+      </button>
+      <dialog
+        ref={dialog}
+        className="railPreferences"
+        aria-label="Customize sidebar"
+      >
+        <div className="row">
+          <strong>Customize sidebar</strong>
+          <span className="grow" />
+          <button
+            aria-label="Close sidebar settings"
+            onClick={() => dialog.current.close()}
+          >
+            <X />
+          </button>
+        </div>
+        {shortcuts.map(([Icon, name, label]) => (
+          <label key={name}>
+            <Icon />
+            {label}
+            <span className="grow" />
+            <input
+              type="checkbox"
+              checked={enabled.includes(name)}
+              onChange={() => toggle(name)}
+            />
+          </label>
+        ))}
+      </dialog>
     </nav>
+  );
+}
+
+export function LocalFiles({ items, files, filter, open, detach }) {
+  const attachments = items.flatMap((item) =>
+    Object.entries(files[item.id] || {})
+      .filter(([, file]) => file)
+      .map(([key, file]) => ({ item, key, file })),
+  );
+  const visible = attachments.filter(({ item, file }) =>
+    (file.name + " " + item.name).toLowerCase().includes(filter.toLowerCase()),
+  );
+  return (
+    <div className="localAttachments">
+      {!visible.length && (
+        <p>
+          {attachments.length
+            ? "No matching files."
+            : "Attach a file to a binary or form-data request to see it here. Files stay in this session."}
+        </p>
+      )}
+      {visible.map(({ item, key, file }) => (
+        <div key={JSON.stringify([item.id, key])}>
+          <button onClick={() => open(item)}>
+            <Files />
+            <span>
+              {file.name}
+              <small>
+                {item.name} · {file.size.toLocaleString()} B
+              </small>
+            </span>
+          </button>
+          {detach && (
+            <button
+              aria-label={"Detach " + file.name}
+              title="Detach from request"
+              onClick={() => detach(item.id, key)}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

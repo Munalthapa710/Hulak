@@ -65,6 +65,22 @@ async function fixture(source, context = {}, broker) {
   return result;
 }
 
+test("worker visualizations iterate safely, escape values, clear and reject malformed blocks", async () => {
+  const source =
+    'pm.visualizer.set("{{#each rows}}<p>{{@index}}:{{#if show}}{{name}}{{else}}hidden{{/if}}</p>{{/each}}", {rows:[{show:true,name:"<tag>"},{show:false}]});';
+  assert.equal(
+    (await fixture(source)).visualization,
+    "<p>0:&lt;tag&gt;</p><p>1:hidden</p>",
+  );
+  assert.equal(
+    (await fixture(source + "pm.visualizer.clear();")).visualization,
+    null,
+  );
+  assert.match(
+    (await fixture('pm.visualizer.set("{{#each rows}}");')).error,
+    /Unclosed/,
+  );
+});
 test("legacy variables, assertions and Postman-style request and response inspection", async () => {
   const result = await fixture(
     `

@@ -1,4 +1,5 @@
 import { fieldRows, graphFields, rawTypes } from "./body.js";
+import { composerMethod } from "./http-method.js";
 import { protectedKey } from "./variables.js";
 import { pathTemplate } from "./path-params.js";
 
@@ -82,12 +83,7 @@ function bodyText(r) {
 }
 function template(r) {
   const method = r.method;
-  if (
-    !["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"].includes(
-      method,
-    )
-  )
-    throw Error("Select a supported HTTP method.");
+  if (!composerMethod(method)) throw Error("Select a supported HTTP method.");
   const mode = ["GET", "HEAD"].includes(method) ? "none" : r.bodyMode || "json";
   const headers = [];
   for (const line of (r.headers || "").split("\n")) {

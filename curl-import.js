@@ -1,4 +1,5 @@
-import { make, methods } from "./core.js";
+import { make } from "./core.js";
+import { composerMethod } from "./http-method.js";
 import { protectedKey } from "./variables.js";
 
 // Parse quoted literals only. This module never evaluates shell syntax or reads files.
@@ -251,7 +252,7 @@ export function parseCurl(source, group) {
     .replaceAll("%7D", "}");
   url = (split < 0 ? url : url.slice(0, split)) + (query ? "?" + query : "");
   method ||= get ? "GET" : fields.length || data.length ? "POST" : "GET";
-  if (!methods.includes(method))
+  if (!composerMethod(method))
     throw Error("Choose an HTTP method supported by Relay.");
   const request = make("Imported request", group, method, url);
   request.bodyMode = "none";

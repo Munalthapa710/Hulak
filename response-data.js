@@ -71,5 +71,12 @@ export async function readResponse(response, usesVault, redact) {
     }
     hex = lines.join("\n");
   }
-  return { raw, size, file: bytes, filename: "response." + extension, hex };
+  return {
+    raw,
+    size,
+    mime: type,
+    file: bytes,
+    filename: "response." + extension,
+    hex,
+  };
 }

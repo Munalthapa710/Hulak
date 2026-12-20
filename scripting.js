@@ -186,6 +186,11 @@ function output(data) {
     variables: { ...data.variables },
     changes,
     headers: data.headers,
+    visualization:
+      typeof data.visualization === "string" &&
+      data.visualization.length <= 200000
+        ? data.visualization
+        : undefined,
     next: data.next,
     skip: data.skip === true,
     tests: data.tests.slice(0, 50).map((t) => ({

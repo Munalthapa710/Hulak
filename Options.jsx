@@ -1,4 +1,3 @@
-import { promptDialog } from "./dialogs.js";
 import React from "react";
 import { timeouts } from "./request-fields.js";
 export function Options({
@@ -10,6 +9,7 @@ export function Options({
   result,
   examples,
   setExamples,
+  saveExample,
   preview,
   history,
 }) {
@@ -66,11 +66,7 @@ export function Options({
       <button
         className="outline"
         disabled={!result || !!result.error || result.mock}
-        onClick={async () => {
-          const name = await promptDialog("Example name", result.status);
-          if (name?.trim())
-            setExamples([...examples, { ...result, name: name.trim() }]);
-        }}
+        onClick={saveExample}
       >
         Save current response
       </button>

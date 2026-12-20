@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { isolatedApi } from "./fixtures/isolated-api.mjs";
 import { readFile } from "node:fs/promises";
 import { make } from "./core.js";
 import assert from "node:assert/strict";
@@ -18,6 +19,17 @@ const server = await preview({
         s.middlewares.use(async (req, res, next) => {
           if (!req.url.startsWith("/api/")) return next();
           const u = new URL(req.url, "http://localhost");
+          if (u.pathname === "/api/isolated") return isolatedApi(req, res);
+          if (u.pathname === "/api/preview-test") {
+            if (u.searchParams.has("xml")) {
+              res.setHeader("Content-Type", "application/xml");
+              return res.end('<root><item id="23">Cyan</item></root>');
+            }
+            res.setHeader("Content-Type", "text/html");
+            return res.end(
+              '<h2>Local preview</h2><img src="/api/forbidden-preview"><script>window.previewRan = true</script><a href="/api/forbidden-preview">Link text</a>',
+            );
+          }
           if (u.pathname === "/api/demo" || u.pathname === "/api/demo.js")
             return next();
           if (u.pathname === "/api/bytes") {
@@ -71,6 +83,102 @@ async function register(p, email) {
   await click(p, "Create account");
 }
 try {
+  const sandboxPage = await browser.newPage();
+  sandboxPage.setDefaultTimeout(10000);
+  await sandboxPage.goto(base);
+  await sandboxPage
+    .locator(".emptyWorkspace input[type=file]")
+    .setInputFiles("fixtures/relay-isolated.postman_collection.json");
+  const checks = [
+    ["Read fixture", ["Read status", "Ordered query", "Variable header"]],
+    ["Create fixture", ["Create status", "JSON body"]],
+    ["Submit fixture", ["Form body"]],
+  ];
+  for (const [name, tests] of checks) {
+    await sandboxPage.locator(".entry").filter({ hasText: name }).click();
+    await click(sandboxPage, "Scripts");
+    await click(sandboxPage, "Post-response");
+    await click(sandboxPage, "Enable once");
+    await respondToPopup(sandboxPage);
+    await click(sandboxPage, "Send");
+    await sandboxPage.locator(".badge").waitFor();
+    await click(sandboxPage, "Test");
+    for (const test of tests)
+      await sandboxPage
+        .locator(".code")
+        .getByText("PASS " + test)
+        .waitFor();
+  }
+  await click(sandboxPage, "Organize Relay isolated check");
+  const collectionDownload = sandboxPage.waitForEvent("download");
+  await click(sandboxPage, "Export collection");
+  await respondToPopup(sandboxPage);
+  await respondToPopup(sandboxPage);
+  const standalone = JSON.parse(
+    await readFile(await (await collectionDownload).path(), "utf8"),
+  );
+  assert.equal(standalone.info.name, "Relay isolated check");
+  assert.equal(
+    standalone.variable.find((v) => v.key === "baseUrl").value,
+    base,
+  );
+  assert.equal(standalone.item[1].item.length, 2);
+  await click(sandboxPage, "Save as example");
+  await respondToPopup(sandboxPage, "Confirm", "Offline form");
+  await click(sandboxPage, "Clear response");
+  await click(sandboxPage, "Request settings");
+  await sandboxPage.getByText("Offline form").waitFor();
+  await click(sandboxPage, "Replay");
+  await sandboxPage
+    .locator(".badge")
+    .getByText(/Example/)
+    .waitFor();
+  const tabAction = async (name, action) => {
+    await sandboxPage
+      .locator(".tabScroll")
+      .getByTitle(name, { exact: true })
+      .click({ button: "right" });
+    await sandboxPage
+      .getByRole("menuitem", { name: action, exact: true })
+      .click();
+  };
+  await tabAction("Read fixture", "Pin tab");
+  await tabAction("Create fixture", "Close other tabs");
+  assert.equal(await sandboxPage.locator(".tabScroll > div").count(), 2);
+  await tabAction("Read fixture", "Reopen closed tab");
+  assert.equal(
+    await sandboxPage.getByLabel("Request name").inputValue(),
+    "Submit fixture",
+  );
+  await tabAction("Read fixture", "Unpin tab");
+  await click(sandboxPage, "Customize sidebar");
+  await sandboxPage.getByRole("checkbox", { name: "Monitors" }).check();
+  await click(sandboxPage, "Close sidebar settings");
+  await sandboxPage
+    .getByRole("button", { name: "Open API monitor", exact: true })
+    .waitFor();
+  await sandboxPage.getByTitle("New request").click();
+  await sandboxPage
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  await sandboxPage.getByRole("radio", { name: "binary" }).check();
+  await sandboxPage.getByLabel("Upload file 1").setInputFiles({
+    name: "relay-data.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("local-only"),
+  });
+  await click(sandboxPage, "Local files");
+  await sandboxPage
+    .getByPlaceholder("Search attached files")
+    .fill("relay-data");
+  await click(sandboxPage, "Detach relay-data.txt");
+  assert.equal(await sandboxPage.getByTitle("Clear file").count(), 0);
+  await sandboxPage.getByTitle("Choose file").waitFor();
+  await sandboxPage.close();
+  console.log(
+    "Isolated collection: three HTTP requests, six Postman assertions, export and replay passed",
+  );
   const probe = await browser.newPage({
     viewport: { width: 1440, height: 870 },
   });
@@ -148,6 +256,61 @@ try {
   await click(probe, "Table");
   await probe.getByLabel("Filter response table").fill("Maya Sharma");
   assert.equal(await probe.locator(".responseTable tbody tr").count(), 1);
+  await click(probe, "Filter");
+  await probe.getByLabel("JSONPath").fill("$.data[*].name");
+  await click(probe, "Apply");
+  await probe
+    .locator(".pathFilter pre")
+    .getByText(/Maya Sharma/)
+    .waitFor();
+  await click(probe, "Close filter");
+  await click(probe, "Scripts");
+  await click(probe, "Post-response");
+  await click(probe, "Insert visualizer");
+  await click(probe, "Enable once");
+  await respondToPopup(probe);
+  await click(probe, "Send");
+  await click(probe, "Visualize");
+  await probe
+    .locator(".safeMarkup td")
+    .getByText("Maya Sharma", { exact: true })
+    .waitFor();
+  assert.equal(await probe.locator(".safeMarkup tr").count(), 3);
+  await probe
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  await probe.getByLabel("Response timing").hover();
+  await probe.getByText("Waiting for headers").waitFor();
+  let unsafe = 0;
+  probe.on("request", (req) => {
+    if (req.url().includes("/api/forbidden-preview")) unsafe++;
+  });
+  await probeUrl.fill(base + "/api/preview-test");
+  await click(probe, "Send");
+  await probe
+    .locator(".code")
+    .getByText(/Local preview/)
+    .waitFor();
+  await click(probe, "Preview");
+  await probe.getByRole("heading", { name: "Local preview" }).waitFor();
+  assert.equal(await probe.locator(".safeMarkup :is(img,script,a)").count(), 0);
+  assert.equal(await probe.evaluate(() => window.previewRan), undefined);
+  assert.equal(unsafe, 0);
+  await probeUrl.fill(base + "/api/preview-test?xml");
+  await click(probe, "Send");
+  await probe.locator(".code").getByText(/Cyan/).waitFor();
+  await click(probe, "Filter");
+  await probe.getByLabel("XPath").fill("//item/text()");
+  await click(probe, "Apply");
+  await probe.locator(".pathFilter pre").getByText(/Cyan/).waitFor();
+  await probe.getByLabel("HTTP method").selectOption("custom");
+  await respondToPopup(probe, "Confirm", "propfind");
+  assert.equal(await probe.getByLabel("HTTP method").inputValue(), "PROPFIND");
+  await click(probe, "Send");
+  await probe.locator(".badge").filter({ hasText: /200/ }).waitFor();
+  if (process.env.RELAY_UI_CHECK)
+    await probe.screenshot({ path: "relay-response-check.png" });
   await probe.close();
   console.log(
     "Raw format switching, direct download and offline response history passed",

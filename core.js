@@ -1,4 +1,5 @@
 import { prepareBody, importBody, exportBody } from "./body.js";
+import { composerMethod } from "./http-method.js";
 import { readPolicy, writePolicy, savedPolicies } from "./scope-policy.js";
 import { applyAuthorization } from "./authorization.js";
 import { folder, organize, maxDepth } from "./collections.js";
@@ -110,7 +111,7 @@ export function importCollection(data, existing = [], roots = []) {
         continue;
       }
       const q = i.request;
-      if (!methods.includes(q?.method)) continue;
+      if (!composerMethod(q?.method)) continue;
       const r = make(
         String(i.name),
         group,
@@ -180,7 +181,12 @@ export function importCollection(data, existing = [], roots = []) {
     data.item.every((i) => Array.isArray(i.item));
   for (const source of wrapped ? data.item : [data]) {
     const root = folder(rootName(wrapped ? source.name : data.info.name));
-    remember(root.id, source);
+    remember(
+      root.id,
+      wrapped && data.item.length === 1 && data.variable
+        ? { ...source, variable: data.variable }
+        : source,
+    );
     layout.push(root);
     walk(
       source.item,
@@ -225,6 +231,11 @@ export function toPostman(
     Object.assign(result.request, writePolicy(policies[node]));
     return result;
   }
+  const item = organize(items, layout).layout.map(serialize);
+  // Newman resolves variables at collection level, not on a folder. Never
+  // merge values from unrelated roots, even if their variable names match.
+  const variable = item.length === 1 ? item[0].variable : undefined;
+  if (variable) delete item[0].variable;
   return {
     info: {
       name: "Relay",
@@ -232,7 +243,22 @@ export function toPostman(
       schema:
         "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     },
-    item: organize(items, layout).layout.map(serialize),
+    ...(variable && { variable }),
+    item,
+  };
+}
+export function exportCollection(items, root, policies) {
+  const doc = toPostman(
+    items.filter((i) => i.group === root.name),
+    [root],
+    policies,
+  );
+  const { name, item, auth } = doc.item[0];
+  return {
+    info: { name, schema: doc.info.schema },
+    ...(doc.variable && { variable: doc.variable }),
+    ...(auth && { auth }),
+    item,
   };
 }
 function exportRequest(r) {

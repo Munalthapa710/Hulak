@@ -1,4 +1,5 @@
 import * as chai from "chai";
+import { renderTemplate } from "./visualizer.js";
 import { Validator } from "@cfworker/json-schema";
 import _ from "lodash";
 import moment from "moment";
@@ -430,7 +431,16 @@ export function create(data, network) {
       : {}),
     toJSON: () => ({ ...data.request, header: headers.all() }),
   });
+  let visualization;
   const pm = {
+    visualizer: {
+      set(template, model) {
+        visualization = renderTemplate(template, model);
+      },
+      clear() {
+        visualization = null;
+      },
+    },
     variables: vars,
     environment,
     globals,
@@ -567,6 +577,7 @@ export function create(data, network) {
       return {
         tests,
         logs,
+        visualization,
         variables,
         changes,
         next,

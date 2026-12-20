@@ -40,6 +40,30 @@
 .tabScroll svg {
   width: 13px;
 }
+main .requestTabMenu {
+  position: fixed;
+  z-index: 100;
+  width: 210px;
+  max-height: calc(100dvh - 8px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  background: #262626;
+  color: #eee;
+  border-radius: 7px;
+  box-shadow: 0 12px 30px #0005;
+}
+main .requestTabMenu button {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 8px 10px;
+  gap: 8px;
+}
+main .requestTabMenu button:enabled:hover {
+  background: #393939;
+}
 .crumb {
   height: 52px;
 }

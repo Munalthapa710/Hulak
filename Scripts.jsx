@@ -38,17 +38,30 @@ export function Scripts({ r, change, view, copy }) {
             Insert example
           </button>
         )}
+        {!view && phase === "post" && (
+          <button
+            onClick={() =>
+              edit(
+                source +
+                  (source ? "\n" : "") +
+                  'const payload = pm.response.json();\npm.visualizer.set("<table>{{#each rows}}<tr><td>{{@index}}</td><td>{{this.name}}</td></tr>{{/each}}</table>", {rows: Array.isArray(payload) ? payload : payload.data || [payload]});',
+              )
+            }
+          >
+            Insert visualizer
+          </button>
+        )}
         <button
           className={enabled ? "outline" : "primary"}
           disabled={!source.trim()}
           onClick={async () => {
             if (
               !enabled &&
-              !await confirmDialog(
+              !(await confirmDialog(
                 "Allow this script once on the next send within five minutes? It can read current variables" +
                   (phase === "post" ? " and the response" : "") +
                   " and change session variables, outgoing headers or the order of a run. Only run code you trust.",
-              )
+              ))
             )
               return;
             armScript(r, phase, !enabled);

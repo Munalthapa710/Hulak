@@ -1,4 +1,44 @@
 import test from "node:test";
+import { selectJson } from "./response-filter.js";
+import { exportCollection } from "./core.js";
+import { composerMethod } from "./http-method.js";
+test("read-only response paths support wildcards, quoted keys and negative indexes", () => {
+  const raw = JSON.stringify({
+    data: [{ "full.name": "A" }, { "full.name": "B" }],
+  });
+  assert.deepEqual(selectJson(raw, '$.data[*]["full.name"]'), ["A", "B"]);
+  assert.deepEqual(selectJson(raw, "$.data[-1]['full.name']"), ["B"]);
+  assert.deepEqual(selectJson(raw, "$.data.constructor"), []);
+  assert.throws(() => selectJson(raw, "$.data[?(@.secret)]"));
+});
+test("standalone collections keep separate variables and safe custom verbs", () => {
+  const root = (name, port) => ({
+    info: { name },
+    variable: [
+      { key: "base", value: "http://localhost:" + port },
+      { key: "apiKey", value: "never-export" },
+    ],
+    item: [
+      {
+        name: "Inspect",
+        request: { method: "PROPFIND", url: "{{base}}/test" },
+      },
+    ],
+  });
+  const a = importCollection(root("one", 4001)),
+    b = importCollection(root("two", 4002));
+  const items = [...a.items, ...b.items],
+    policies = { ...a.policies, ...b.policies };
+  const both = toPostman(items, [...a.layout, ...b.layout], policies);
+  assert.equal(both.variable, undefined);
+  const single = exportCollection(items, a.layout[0], policies);
+  assert.equal(single.item.length, 1);
+  assert.equal(single.variable[0].value, "http://localhost:4001");
+  assert.doesNotMatch(JSON.stringify(single), /4002|never-export/);
+  assert.equal(importCollection(single).items[0].method, "PROPFIND");
+  for (const name of ["CONNECT", "TRACE", "TRACK", "A B", "A\nB", ""])
+    assert.equal(composerMethod(name), false);
+});
 import { tokens, previewValues } from "./url-preview.js";
 test("URL preview follows send precedence without disclosing indirect credentials", () => {
   const rows = [

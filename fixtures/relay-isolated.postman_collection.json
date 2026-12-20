@@ -1,0 +1,88 @@
+{
+  "info": {
+    "name": "Relay isolated check",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:4167" },
+    { "key": "color", "value": "indigo" }
+  ],
+  "item": [
+    {
+      "name": "Read fixture",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/isolated?color={{color}}&tag=red&tag=blue",
+        "header": [{ "key": "X-Relay-Check", "value": "{{color}}" }]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Read status', function () { pm.response.to.have.status(200); });",
+              "pm.test('Ordered query', function () { pm.expect(pm.response.json().tags).to.eql(['red','blue']); });",
+              "pm.test('Variable header', function () { pm.expect(pm.response.json().header).to.equal('indigo'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Writes",
+      "item": [
+        {
+          "name": "Create fixture",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/isolated",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"color\":\"{{color}}\",\"count\":2}",
+              "options": { "raw": { "language": "json" } }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Create status', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON body', function () { pm.expect(pm.response.json().body).to.eql({color:'indigo',count:2}); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit fixture",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/isolated",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "city", "value": "New York" },
+                { "key": "ignored", "value": "unused", "disabled": true },
+                { "key": "color", "value": "{{color}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Form body', function () { pm.expect(pm.response.json().body).to.eql({city:'New York',color:'indigo'}); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

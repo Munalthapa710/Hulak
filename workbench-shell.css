@@ -236,6 +236,66 @@ main > article {
   background: var(--chosen);
   color: var(--ink);
 }
+main .activityRail {
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 1px;
+}
+main .activityRail > button {
+  flex: none;
+  padding: 6px 7px;
+}
+main .activityRail > .railMore {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+main .railPreferences {
+  width: min(315px, 96vw);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.railPreferences .row {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.railPreferences label,
+.localAttachments > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 4px;
+}
+.railPreferences label {
+  cursor: pointer;
+}
+.railPreferences label:hover,
+.localAttachments > div:hover {
+  background: var(--chosen);
+}
+.localAttachments p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.localAttachments > div > button:first-child {
+  flex: 1;
+  gap: 8px;
+  text-align: left;
+}
+.localAttachments small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.localAttachments span {
+  overflow-wrap: anywhere;
+}
 .utilityRail {
   flex-direction: column;
   border-left: 1px solid var(--line);
@@ -285,7 +345,30 @@ main .tree .collectionNode .containerName span {
 }
 main .tree .collectionNode .entry em {
   font-size: 9px;
-  width: 36px;
+  min-width: 36px;
+  width: auto;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+main .workTabs .tabScroll em {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+main .bar .url select[aria-label="HTTP method"] {
+  max-width: 132px;
+  text-overflow: ellipsis;
+}
+@media (max-width: 600px) {
+  main .bar .url select[aria-label="HTTP method"] {
+    max-width: 85px;
+  }
+  main aside > .switch button {
+    padding: 5px;
+    gap: 4px;
+  }
 }
 main .tree .collectionNode .entry,
 main .tree .collectionNode .containerName {

@@ -6,6 +6,12 @@ See the [workflow audit](WORKFLOWS.md) for the local parity review, regression c
 
 ## Everyday shortcuts
 
+Open **Customize sidebar** from the three-dot menu in the desktop sidebar. **Local files** lists the attachments you selected for requests in this session. Right-click a request tab to pin it, close other tabs, or reopen a closed one. The HTTP method menu accepts custom verbs such as PROPFIND.
+
+Choose **Export collection** from a collection's menu to run it independently in Newman. Review variables, scripts and request bodies before exporting. Use **Save as example** in the response bar to capture a result, then **Settings → Replay** to run the current checks without sending another request.
+
+In the response pane, hover over timing or size for details. Use **Filter** for paths such as `$.data[*].name` or `//item/text()` on XML. **Preview** displays static formatting or images. For JSON, choose **Scripts → Post-response → Insert visualizer**, review the script, enable it once, and send the request. Open **Visualize** for the rendered table.
+
 Press Ctrl+K or Cmd+K to find a request or tool. Use the arrow keys and Enter to open a result, or Escape to close. On a phone, open the collections drawer and select Quick search. Search accepts several terms in any order, such as `GET users`. Opening a result never sends the request.
 
 Star a request to put it first in quick search. Select the star beside Collections to show only favorites. Favorites are browser-local and scoped to your account and workspace. History filters the last 50 completed requests by method, name, URL, collection or status. Opening a history entry selects the current request. When a draft has changed or been deleted, use the copy icon beside the entry to restore the earlier template as a new unsent request. History stays in this tab and can include literal request data. Clear history removes the list.

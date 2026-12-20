@@ -1,0 +1,121 @@
+.response .metric {
+  position: relative;
+  flex: none;
+}
+.response .metric button,
+.response .saveExample {
+  gap: 5px;
+  font-size: 12px;
+  padding: 4px;
+  white-space: nowrap;
+}
+.response .metric button svg,
+.response .saveExample svg {
+  width: 14px;
+  height: 14px;
+}
+.metricCard {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  width: 238px;
+  max-width: 80vw;
+  padding: 12px;
+  border: 1px solid #464646;
+  background: #272727;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px #0005;
+  font-size: 12px;
+  color: #ddd;
+  gap: 8px;
+}
+.metric:hover .metricCard,
+.metric:focus-within .metricCard {
+  display: grid;
+}
+.metricCard span {
+  display: flex;
+  justify-content: space-between;
+}
+.metricCard meter {
+  width: 100%;
+  height: 9px;
+}
+.metricCard meter::-webkit-meter-optimum-value {
+  background: #579aff;
+}
+.responsePreview,
+.pathFilter {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+.responsePreview pre,
+.pathFilter pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.55 Consolas,
+    monospace;
+}
+.responsePreview canvas {
+  max-width: 100%;
+  height: auto;
+}
+.safeMarkup {
+  background: white;
+  color: #242424;
+  border-radius: 4px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.safeMarkup :is(h1, h2, h3, h4, h5, h6, p, code, strong, b, td, th) {
+  color: inherit;
+}
+.safeMarkup :is(strong, b) {
+  display: inline;
+}
+.safeMarkup :is(td, th) {
+  padding: 5px;
+  border: 1px solid #ccc;
+}
+.pathFilter form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pathFilter input {
+  flex: 1;
+  min-width: 0;
+  font:
+    13px Consolas,
+    monospace;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 7px;
+}
+.pathFilter button {
+  color: #86b6ff;
+}
+@media (max-width: 1000px) {
+  .saveExample span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  main article .response > .row:first-child {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    gap: 4px;
+  }
+  .response .metricCard {
+    position: fixed;
+    top: 50%;
+    right: 10vw;
+  }
+}

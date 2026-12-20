@@ -1,4 +1,5 @@
 import { confirmDialog, promptDialog } from "./dialogs.js";
+import { composerMethod } from "./http-method.js";
 import { Vault, useVault } from "./Vault.jsx";
 import { CollectionTree } from "./CollectionTree.jsx";
 import { organize, loadWorkspace, entries, moveNode } from "./collections.js";
@@ -42,6 +43,11 @@ import {
 import { Monitor, useMonitor } from "./Monitor.jsx";
 import { Options } from "./Options.jsx";
 import { readResponse } from "./response-data.js";
+import {
+  ResponseFilter,
+  ResponseMetrics,
+  ResponsePreview,
+} from "./ResponseInspector.jsx";
 import {
   ResponseHeaders,
   PaneDivider,
@@ -100,8 +106,6 @@ import {
   Check,
   Lock,
   SquareTerminal,
-  Clock3,
-  ArrowDownToLine,
 } from "lucide-react";
 import {
   parse,
@@ -109,11 +113,12 @@ import {
   methods,
   sensitive,
   toPostman,
+  exportCollection,
   importCollection,
 } from "./core";
 import "./style.css";
 import "./workspace.css";
-import { ActivityRail, StatusBar } from "./WorkbenchChrome.jsx";
+import { ActivityRail, StatusBar, LocalFiles } from "./WorkbenchChrome.jsx";
 import { Settings2, FileText, Braces as VarIcon } from "lucide-react";
 import "./workbench-shell.css";
 import { Variables, References } from "./Variables.jsx";
@@ -659,6 +664,7 @@ function App({ user }) {
           redirect: !usesVault && options.redirect ? "follow" : "error",
           signal: controller.signal,
         });
+      const firstByte = Math.round(performance.now() - start);
       const data = await readResponse(res, usesVault, redact);
       const { raw } = data;
       const time = Math.round(performance.now() - start);
@@ -706,6 +712,9 @@ function App({ user }) {
       }
       const snapshot = {
         ...data,
+        visualization:
+          after.visualization == null ? undefined : redact(after.visualization),
+        firstByte,
         body,
         time,
         status: res.status + " " + res.statusText,
@@ -782,17 +791,22 @@ function App({ user }) {
       () => toast("Clipboard access blocked"),
     );
   }
-  async function download() {
+  async function download(selectedRoot = null) {
+    const single = layout.includes(selectedRoot);
+    const roots = single ? [selectedRoot] : layout;
+    const exported = single
+      ? items.filter((i) => i.group === selectedRoot.name)
+      : items;
     if (
-      items.some((r) => r.preScript || r.postScript) &&
+      exported.some((r) => r.preScript || r.postScript) &&
       !(await confirmDialog(
         "Export includes script source. Check it for secrets before sharing. Other clients may execute these scripts automatically. Continue?",
       ))
     )
       return;
     try {
-      const portable = savedPolicies(layout, policies);
-      for (const root of layout) {
+      const portable = savedPolicies(roots, policies);
+      for (const root of roots) {
         const variables = privateRows
           .filter(
             (v) =>
@@ -813,11 +827,19 @@ function App({ user }) {
         ))
       )
         return;
+      const documentData = single
+        ? exportCollection(exported, selectedRoot, portable)
+        : toPostman(items, layout, portable);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
-        new Blob([JSON.stringify(toPostman(items, layout, portable), null, 2)]),
+        new Blob([JSON.stringify(documentData, null, 2)], {
+          type: "application/json",
+        }),
       );
-      a.download = "Relay.postman_collection.json";
+      a.download =
+        (single
+          ? selectedRoot.name.replace(/[^\w -]/g, "_").slice(0, 90)
+          : "Relay") + ".postman_collection.json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
@@ -1053,6 +1075,44 @@ function App({ user }) {
   }
   const code =
     (output === "Body" && result?.hex) || result?.[output.toLowerCase()] || "";
+  const lineTools = ![
+    "Tree",
+    "Table",
+    "Preview",
+    "Filter",
+    "Visualize",
+  ].includes(output);
+  function replayExample(ex) {
+    const outcome = runAssertions(r, {
+      status: parseInt(ex.status),
+      time: ex.time,
+      raw: ex.raw,
+      headers: new Headers(parse(ex.headers)),
+    });
+    selectPast("");
+    Q(null);
+    R((prev) => ({
+      ...prev,
+      [r.id]: {
+        ...ex,
+        status: ex.status + " · Example",
+        mock: true,
+        test: outcome.summary,
+        pass: outcome.pass,
+      },
+    }));
+    O("Body");
+    M("");
+  }
+  async function saveExample() {
+    const name = await promptDialog("Example name", result.status);
+    if (!name?.trim()) return;
+    Examples((prev) => ({
+      ...prev,
+      [r.id]: [...(prev[r.id] || []), { ...result, name: name.trim() }],
+    }));
+    toast("Example saved for this session.");
+  }
   return (
     <>
       {scopeEntry && (
@@ -1130,6 +1190,7 @@ function App({ user }) {
       </header>
       <main className={hiddenSidebar ? "sidebarHidden" : ""}>
         <ActivityRail
+          storageKey={varKey}
           hidden={hiddenSidebar}
           section={section}
           choose={choose}
@@ -1142,7 +1203,7 @@ function App({ user }) {
         />
         <aside className={mobile ? "show" : ""}>
           <div className="switch">
-            {["Collections", "History"].map((s, j) => (
+            {["Collections", "History", "Local files"].map((s, j) => (
               <button
                 key={s}
                 className={section === s ? "on" : ""}
@@ -1151,7 +1212,7 @@ function App({ user }) {
                   F("");
                 }}
               >
-                {j ? <History /> : <Layers />}
+                {j === 0 ? <Layers /> : j === 1 ? <History /> : <FileText />}
                 {s}
               </button>
             ))}
@@ -1170,9 +1231,11 @@ function App({ user }) {
             <Search />
             <input
               placeholder={
-                section === "History"
-                  ? "Search history or status"
-                  : "Search requests"
+                section === "Local files"
+                  ? "Search attached files"
+                  : section === "History"
+                    ? "Search history or status"
+                    : "Search requests"
               }
               value={filter}
               onChange={(e) => F(e.target.value)}
@@ -1193,15 +1256,17 @@ function App({ user }) {
                 Clear history
               </button>
             ) : (
-              <button
-                className="pinFilter"
-                title="Favorites only"
-                aria-label="Favorites only"
-                aria-pressed={onlyStars}
-                onClick={() => filterStars(!onlyStars)}
-              >
-                <Star fill={onlyStars ? "currentColor" : "none"} />
-              </button>
+              section === "Collections" && (
+                <button
+                  className="pinFilter"
+                  title="Favorites only"
+                  aria-label="Favorites only"
+                  aria-pressed={onlyStars}
+                  onClick={() => filterStars(!onlyStars)}
+                >
+                  <Star fill={onlyStars ? "currentColor" : "none"} />
+                </button>
+              )
             )}
             {!view && section === "Collections" && (
               <button
@@ -1216,7 +1281,27 @@ function App({ user }) {
             )}
           </div>
           <div className="tree">
-            {section === "History" ? (
+            {section === "Local files" ? (
+              <LocalFiles
+                items={items}
+                files={files}
+                filter={filter}
+                open={(item) => {
+                  open(item);
+                  T("Body");
+                }}
+                detach={
+                  !view && !saving && !busy
+                    ? (id, key) =>
+                        setFiles((prev) => {
+                          const remaining = { ...prev[id] };
+                          delete remaining[key];
+                          return { ...prev, [id]: remaining };
+                        })
+                    : null
+                }
+              />
+            ) : section === "History" ? (
               recent.length ? (
                 recent.map((i, j) => (
                   <div className="historyRow" key={j}>
@@ -1275,6 +1360,7 @@ function App({ user }) {
             ) : (
               <CollectionTree
                 deleteCollection={deleteCollection}
+                exportRoot={download}
                 {...{
                   doc,
                   nodes,
@@ -1441,11 +1527,24 @@ function App({ user }) {
                 disabled={view}
                 className={r.method}
                 value={r.method}
-                onChange={(e) => change({ method: e.target.value })}
+                onChange={async (e) => {
+                  const choice = e.target.value;
+                  if (choice !== "custom") return change({ method: choice });
+                  const method = (await promptDialog("Custom HTTP method", ""))
+                    ?.trim()
+                    .toUpperCase();
+                  if (!method) return;
+                  if (!composerMethod(method))
+                    return toast(
+                      "Enter a supported HTTP method, for example PROPFIND.",
+                    );
+                  change({ method });
+                }}
               >
-                {methods.map((m) => (
+                {[...new Set([...methods, r.method])].map((m) => (
                   <option key={m}>{m}</option>
                 ))}
+                <option value="custom">Custom…</option>
               </select>
               <UrlEditor
                 {...{ r, env, rows, policies }}
@@ -1752,14 +1851,18 @@ function App({ user }) {
                   <small className={result.ok ? "badge" : "bad"}>
                     {result.status}
                   </small>
-                  <small>
-                    <Clock3 />
-                    {result.time} ms
-                  </small>
-                  <small>
-                    <ArrowDownToLine />
-                    {result.size} B
-                  </small>
+                  <ResponseMetrics result={result} />
+                  {!result.mock && (
+                    <button
+                      className="saveExample"
+                      aria-label="Save as example"
+                      title="Save as example"
+                      onClick={saveExample}
+                    >
+                      <Save />
+                      <span>Save as example</span>
+                    </button>
+                  )}
                 </>
               )}
               <button
@@ -1792,7 +1895,21 @@ function App({ user }) {
               </button>
             </div>
             <div className="tabs">
-              {["Body", "Tree", "Table", "Headers", "Raw", "Test"].map((s) => (
+              {[
+                "Body",
+                "Preview",
+                ...(result?.visualization ? ["Visualize"] : []),
+                "Tree",
+                "Table",
+                "Headers",
+                "Raw",
+                "Test",
+                ...(!result?.hex &&
+                (result?.mime?.includes("xml") ||
+                  /^[\s]*[\[{]/.test(result?.raw || ""))
+                  ? ["Filter"]
+                  : []),
+              ].map((s) => (
                 <button
                   key={s}
                   aria-pressed={output === s}
@@ -1803,7 +1920,7 @@ function App({ user }) {
                 </button>
               ))}
               <span className="grow" />
-              {!["Tree", "Table"].includes(output) && (
+              {lineTools && (
                 <ResponseTools {...{ result, query, Q, wrap }} W={Wp} />
               )}
               <Capture result={result} onCapture={capture} />
@@ -1815,7 +1932,7 @@ function App({ user }) {
                 <Copy />
               </button>
             </div>
-            {!["Tree", "Table"].includes(output) && query !== null && (
+            {lineTools && query !== null && (
               <div className="row findResponse">
                 <Search />
                 <input
@@ -1851,6 +1968,19 @@ function App({ user }) {
                   <CodeXml /> Write a script
                 </button>
               </div>
+            ) : output === "Visualize" && result?.visualization && !busy ? (
+              <ResponsePreview
+                result={{ mime: "text/html", raw: result.visualization }}
+              />
+            ) : output === "Preview" && result && !result.error && !busy ? (
+              <ResponsePreview result={result} />
+            ) : output === "Filter" && result && !result.error && !busy ? (
+              <ResponseFilter
+                key={r.id + past}
+                result={result}
+                copy={copy}
+                close={() => O("Body")}
+              />
             ) : output === "Table" && result && !result.error && !busy ? (
               <ResponseTable key={r.id + past} raw={result.raw} />
             ) : output === "Tree" && result && !result.error && !busy ? (
@@ -2192,26 +2322,8 @@ function App({ user }) {
                 examples={examples[r.id] || []}
                 setExamples={(next) => Examples({ ...examples, [r.id]: next })}
                 history={history}
-                preview={(ex) => {
-                  const outcome = runAssertions(r, {
-                    status: parseInt(ex.status),
-                    time: ex.time,
-                    raw: ex.raw,
-                    headers: new Headers(parse(ex.headers)),
-                  });
-                  R({
-                    ...responses,
-                    [r.id]: {
-                      ...ex,
-                      status: ex.status + " · Example",
-                      mock: true,
-                      test: outcome.summary,
-                      pass: outcome.pass,
-                    },
-                  });
-                  O("Body");
-                  M("");
-                }}
+                preview={replayExample}
+                saveExample={saveExample}
               />
             ) : modal === "Documentation" ? (
               <Docs {...{ items, r, open }} close={() => M("")} />

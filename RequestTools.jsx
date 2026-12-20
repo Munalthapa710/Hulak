@@ -7,6 +7,9 @@ import {
   Copy,
   WrapText,
   FileText,
+  Pin,
+  PinOff,
+  RotateCcw,
 } from "lucide-react";
 import "./request-tools.css";
 import { paramsFor, editQuery } from "./query-params.js";
@@ -193,14 +196,93 @@ export function RequestTabs({
   const ids = [...new Set([...tabs, r.id])].filter((id) =>
     items.some((i) => i.id === id),
   );
+  const [pinned, pin] = useState([]);
+  const [closed, remember] = useState([]);
+  const [menu, show] = useState(null);
+  const current = items.find((i) => i.id === menu?.id);
+  const recent = closed.find(
+    (id) => !ids.includes(id) && items.some((item) => item.id === id),
+  );
+  function closeIds(list) {
+    const next = ids.filter((id) => !list.includes(id));
+    if (!next.length) return;
+    if (!next.includes(r.id))
+      open(
+        next.includes(current?.id)
+          ? current
+          : items.find((i) => i.id === next.at(-1)),
+      );
+    setTabs(next);
+    remember((prev) => [...new Set([...list, ...prev])].slice(0, 30));
+    pin((prev) => prev.filter((id) => !list.includes(id)));
+  }
+  function restore() {
+    if (!recent) return;
+    open(items.find((i) => i.id === recent));
+    remember((prev) => prev.filter((id) => id !== recent));
+  }
+  React.useEffect(() => {
+    if (!menu) return;
+    function dismiss(e) {
+      if (e.type === "keydown" && e.key !== "Escape") return;
+      if (e.type === "pointerdown" && e.target.closest(".requestTabMenu"))
+        return;
+      show(null);
+    }
+    window.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", dismiss);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [menu]);
+  const ordered = [
+    ...ids.filter((id) => pinned.includes(id)),
+    ...ids.filter((id) => !pinned.includes(id)),
+  ];
+  const others = ordered.filter(
+    (id) => id !== current?.id && !pinned.includes(id),
+  );
+  const right = ordered
+    .slice(ordered.indexOf(current?.id) + 1)
+    .filter((id) => !pinned.includes(id));
+  function showAt(e, id) {
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    show({
+      id,
+      x: Math.max(4, Math.min(e.clientX || box.left, window.innerWidth - 214)),
+      y: Math.max(
+        4,
+        Math.min(e.clientY || box.bottom, window.innerHeight - 232),
+      ),
+    });
+  }
   return (
     <div className="requestTabs">
       <div className="tabScroll">
-        {ids.map((id) => {
+        {ordered.map((id) => {
           const i = items.find((x) => x.id === id);
           return (
-            <div key={id} className={id === r.id ? "current" : ""}>
-              <button title={i.name} onClick={() => open(i)}>
+            <div
+              key={id}
+              className={id === r.id ? "current" : ""}
+              onContextMenu={(e) => showAt(e, id)}
+              onAuxClick={(e) => {
+                if (e.button === 1 && !pinned.includes(id)) closeIds([id]);
+              }}
+            >
+              <button
+                title={i.name}
+                aria-haspopup="menu"
+                onClick={() => open(i)}
+                onKeyDown={(e) => {
+                  if (e.shiftKey && e.key === "F10") showAt(e, id);
+                }}
+              >
+                {pinned.includes(id) && <Pin aria-label="Pinned" />}
                 <em className={i.method}>{i.method}</em>
                 <span>{i.name}</span>
                 {!savedItems.includes(i) && (
@@ -211,16 +293,8 @@ export function RequestTabs({
                   />
                 )}
               </button>
-              {ids.length > 1 && (
-                <button
-                  title="Close tab"
-                  onClick={() => {
-                    const next = ids.filter((k) => k !== id);
-                    if (id === r.id)
-                      open(items.find((x) => x.id === next.at(-1)));
-                    setTabs(next);
-                  }}
-                >
+              {ids.length > 1 && !pinned.includes(id) && (
+                <button title="Close tab" onClick={() => closeIds([id])}>
                   <X />
                 </button>
               )}
@@ -228,6 +302,61 @@ export function RequestTabs({
           );
         })}
       </div>
+      {menu && current && (
+        <div
+          role="menu"
+          aria-label="Request tab actions"
+          className="requestTabMenu"
+          style={{ left: menu.x, top: menu.y }}
+          onClick={() => show(null)}
+        >
+          <button
+            autoFocus
+            role="menuitem"
+            onClick={() =>
+              pin(
+                pinned.includes(current.id)
+                  ? pinned.filter((id) => id !== current.id)
+                  : [...pinned, current.id],
+              )
+            }
+          >
+            {pinned.includes(current.id) ? (
+              <>
+                <PinOff /> Unpin tab
+              </>
+            ) : (
+              <>
+                <Pin /> Pin tab
+              </>
+            )}
+          </button>
+          <button
+            role="menuitem"
+            disabled={ids.length === 1 || pinned.includes(current.id)}
+            onClick={() => closeIds([current.id])}
+          >
+            Close tab
+          </button>
+          <button
+            role="menuitem"
+            disabled={!others.length}
+            onClick={() => closeIds(others)}
+          >
+            Close other tabs
+          </button>
+          <button
+            role="menuitem"
+            disabled={!right.length}
+            onClick={() => closeIds(right)}
+          >
+            Close tabs to the right
+          </button>
+          <button role="menuitem" disabled={!recent} onClick={restore}>
+            <RotateCcw /> Reopen closed tab
+          </button>
+        </div>
+      )}
       {!view && (
         <>
           <button
