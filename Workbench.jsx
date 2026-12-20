@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import { explain, suggestions } from "./local-assistant.js";
 import { kinds } from "./assertions.js";
 import React, { useEffect, useState } from "react";
@@ -182,8 +183,8 @@ export function Mocks({ user, copy, login }) {
               </button>
               <button
                 disabled={busy}
-                onClick={() => {
-                  if (confirm("Disable this public URL?"))
+                onClick={async () => {
+                  if (await confirmDialog("Disable this public URL?"))
                     act({ action: "revoke", id: r.id });
                 }}
               >

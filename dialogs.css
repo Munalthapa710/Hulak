@@ -1,0 +1,13 @@
+.relayConfirm {
+  width: min(440px, calc(100vw - 32px));
+  border: 1px solid #3d414a;
+  border-radius: 12px;
+  padding: 24px;
+  color: #eee;
+  background: #24262b;
+  box-shadow: 0 20px 70px #0009;
+}
+.relayConfirm::backdrop { background: #0009; }
+.relayConfirm p { line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.relayConfirm input { width: 100%; box-sizing: border-box; margin: 4px 0 12px; }
+.relayConfirmActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }

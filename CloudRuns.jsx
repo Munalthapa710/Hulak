@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useState } from "react";
 import { request } from "./Account.jsx";
 export function CloudRuns({ user, login }) {
@@ -16,7 +17,7 @@ export function CloudRuns({ user, login }) {
   async function act(action) {
     if (
       action === "run" &&
-      !confirm(
+      !await confirmDialog(
         "Run " +
           settings.users * settings.iterations +
           " GET requests from Vercel now?",
@@ -25,7 +26,7 @@ export function CloudRuns({ user, login }) {
       return;
     if (
       action === "schedule" &&
-      !confirm(
+      !await confirmDialog(
         "Run this test daily on Vercel until removed? This replaces your existing schedule and uses project resources.",
       )
     )

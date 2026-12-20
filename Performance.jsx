@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Gauge, Download, Square } from "lucide-react";
 import { runPerformance, performanceURL } from "./performance-run.js";
@@ -53,7 +54,7 @@ export function Performance({ r }) {
         maxErrors: +fields.maxErrors,
       };
       if (
-        !confirm(
+        !await confirmDialog(
           "Start " +
             settings.users * settings.iterations +
             " GET requests to " +

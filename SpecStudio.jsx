@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useState, useMemo, useRef } from "react";
 import { Governance } from "./Governance.jsx";
 import { Download, Upload, Save, FileCode2 } from "lucide-react";
@@ -65,18 +66,18 @@ export function SpecStudio({ items, r, result, onImport, view, storageKey }) {
     edit(value);
     choose(0);
   }
-  function handle(fn) {
+  async function handle(fn) {
     clean();
     try {
-      fn();
+      await fn();
     } catch (e) {
       E(e.message);
     }
   }
-  function discard() {
+  async function discard() {
     return (
       source === (saved ?? example) ||
-      confirm("Replace your unsaved specification edits?")
+      await confirmDialog("Replace your unsaved specification edits?")
     );
   }
   function download(format) {
@@ -93,7 +94,7 @@ export function SpecStudio({ items, r, result, onImport, view, storageKey }) {
   async function upload(e) {
     const f = e.target.files?.[0];
     e.target.value = "";
-    if (!f || !discard()) return;
+    if (!f || !(await discard())) return;
     if (f.size > 500000) {
       E("Choose a file under 500 KB.");
       return;
@@ -146,8 +147,8 @@ export function SpecStudio({ items, r, result, onImport, view, storageKey }) {
         </button>
         <button
           onClick={() =>
-            handle(() => {
-              if (!discard()) return;
+            handle(async () => {
+              if (!(await discard())) return;
               const doc = generateSpec(
                 items,
                 r,

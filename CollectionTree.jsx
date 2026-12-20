@@ -47,9 +47,9 @@ function Actions({
     el.showModal();
     return () => el.close();
   }, []);
-  function run(fn) {
+  async function run(fn) {
     try {
-      fn();
+      await fn();
     } catch (e) {
       fail(e.message);
     }
@@ -224,21 +224,21 @@ export function CollectionTree({
   function focus(id) {
     requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
   }
-  function finish(next, id, message) {
+  async function finish(next, id, message) {
     if (readOnly) return;
+    if ((await commit(next)) === false) return;
     const path = entries(next.layout).find((e) => e.id === id)?.parents ?? [];
     collapse((old) => old.filter((k) => !path.some((p) => p.id === k)));
-    if (commit(next) === false) return;
     show(null);
     focus(id);
     toast(message);
   }
   function move(e, parent, index) {
     const next = moveNode(doc, e.id, parent, index);
-    finish(next, e.id, "Moved " + label(e));
+    return finish(next, e.id, "Moved " + label(e));
   }
   function step(e, by) {
-    move(e, e.parent?.id ?? null, e.index + by);
+    return move(e, e.parent?.id ?? null, e.index + by);
   }
   function modifyFolder(kind, value) {
     if (kind === "create") {
@@ -246,24 +246,23 @@ export function CollectionTree({
       const created = entries(next.layout)
         .find((e) => e.id === chosen.id)
         .node.children.at(-1);
-      finish(next, created.id, "Created " + created.name);
-      return;
+      return finish(next, created.id, "Created " + created.name);
     }
     const layout = structuredClone(doc.layout);
     const target = entries(layout).find((e) => e.id === chosen.id);
     if (kind === "rename") {
       target.node.name = value.trim();
-      finish({ ...doc, layout }, target.id, "Folder renamed");
+      return finish({ ...doc, layout }, target.id, "Folder renamed");
     } else if (!target.node.children.length) {
       target.list.splice(target.index, 1);
-      finish(
+      return finish(
         { ...doc, layout },
         target.parent?.id ?? layout[0]?.id,
         "Removed empty container",
       );
     }
   }
-  function key(e, event) {
+  async function key(e, event) {
     if (
       readOnly ||
       !event.altKey ||
@@ -273,16 +272,16 @@ export function CollectionTree({
     event.preventDefault();
     try {
       if (event.key === "ArrowUp" || event.key === "ArrowDown")
-        step(e, event.key === "ArrowUp" ? -1 : 1);
+        await step(e, event.key === "ArrowUp" ? -1 : 1);
       else if (
         event.key === "ArrowRight" &&
         e.parent &&
         e.list[e.index - 1]?.children
       )
-        move(e, e.list[e.index - 1].id);
+        await move(e, e.list[e.index - 1].id);
       else if (event.key === "ArrowLeft" && e.depth > 1) {
         const parent = nodes.find((p) => p.id === e.parent.id);
-        move(e, parent.parent.id, parent.index + 1);
+        await move(e, parent.parent.id, parent.index + 1);
       }
     } catch (err) {
       toast(err.message);
@@ -341,7 +340,7 @@ export function CollectionTree({
                 highlight({ id: e.id, edge: position });
             }}
             onDragEnd={stop}
-            onDrop={(event) => {
+            onDrop={async (event) => {
               event.preventDefault();
               try {
                 if (!drag.current || readOnly || searching) return;
@@ -351,7 +350,7 @@ export function CollectionTree({
                   e.id,
                   edge(event, e),
                 );
-                move(drag.current, ...args);
+                await move(drag.current, ...args);
               } catch (err) {
                 toast(err.message);
               } finally {
@@ -459,8 +458,8 @@ export function CollectionTree({
           create={(value) => modifyFolder("create", value)}
           rename={(value) => modifyFolder("rename", value)}
           remove={() => modifyFolder("remove")}
-          deleteCollection={() => {
-            if (deleteCollection(chosen.node)) show(null);
+          deleteCollection={async () => {
+            if (await deleteCollection(chosen.node)) show(null);
           }}
         />
       )}

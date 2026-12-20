@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useState } from "react";
 import { field, sourceFor, isArmed, armScript } from "./scripting.js";
 import "./scripting.css";
@@ -40,10 +41,10 @@ export function Scripts({ r, change, view, copy }) {
         <button
           className={enabled ? "outline" : "primary"}
           disabled={!source.trim()}
-          onClick={() => {
+          onClick={async () => {
             if (
               !enabled &&
-              !confirm(
+              !await confirmDialog(
                 "Allow this script once on the next send within five minutes? It can read current variables" +
                   (phase === "post" ? " and the response" : "") +
                   " and change session variables, outgoing headers or the order of a run. Only run code you trust.",

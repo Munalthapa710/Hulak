@@ -1,3 +1,4 @@
+import { confirmDialog, promptDialog } from "./dialogs.js";
 import { Vault, useVault } from "./Vault.jsx";
 import { CollectionTree } from "./CollectionTree.jsx";
 import { organize, loadWorkspace, entries, moveNode } from "./collections.js";
@@ -424,10 +425,10 @@ function App({ user }) {
     setPolicies((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
     if (!view) D(true);
   }
-  function approveMove(next, copyOf) {
+  async function approveMove(next, copyOf) {
     return (
       !changedScope(doc, next, policies, rows, copyOf) ||
-      confirm(
+      await confirmDialog(
         "This move or copy changes the parent scope. Inherited authorization, variables and the resolved destination may change for all affected requests. Explicit overrides stay with moved items. Review before sending. Continue?",
       )
     );
@@ -437,7 +438,7 @@ function App({ user }) {
     set(organize(next, tree));
     D(true);
   }
-  function deleteCollection(root) {
+  async function deleteCollection(root) {
     if (view || saving || !layout.includes(root)) return false;
     const remaining = items.filter((i) => i.group !== root.name);
     const count = items.length - remaining.length;
@@ -446,7 +447,7 @@ function App({ user }) {
         "Team workspaces need one request. Add a request in another collection first.",
       );
     if (
-      !confirm(
+      !await confirmDialog(
         `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? Save the workspace to keep this change.`,
       )
     )
@@ -477,10 +478,10 @@ function App({ user }) {
     toast("Collection removed. Save to keep this change.");
     return true;
   }
-  function place(next, item, parentId, copyOf) {
+  async function place(next, item, parentId, copyOf) {
     const before = organize(next, layout);
     const after = parentId ? moveNode(before, item.id, parentId) : before;
-    if (!approveMove(after, copyOf)) return false;
+    if (!(await approveMove(after, copyOf))) return false;
     if (copyOf && policies[copyOf]?.auth) {
       const auth = portableAuth(policies[copyOf].auth);
       configure(item.id, { auth });
@@ -507,9 +508,9 @@ function App({ user }) {
     O("Body");
     L(false);
   }
-  function add(group, parentId) {
+  async function add(group, parentId) {
     const i = make("New request", group);
-    place([...items, i], i, parentId);
+    if (!(await place([...items, i], i, parentId))) return;
     open(i);
     F("");
     filterStars(false);
@@ -625,7 +626,7 @@ function App({ user }) {
           hasAuthorization(auth) ||
           Object.keys(files[i.id] || {}).length ||
           JSON.stringify(outgoing).includes("{{")) &&
-        !confirm("Send private values to " + new URL(url).origin + "?")
+        !await confirmDialog("Send private values to " + new URL(url).origin + "?")
       )
         return;
       const start = performance.now(),
@@ -746,10 +747,10 @@ function App({ user }) {
       () => toast("Clipboard access blocked"),
     );
   }
-  function download() {
+  async function download() {
     if (
       items.some((r) => r.preScript || r.postScript) &&
-      !confirm(
+      !await confirmDialog(
         "Export includes script source. Check it for secrets before sharing. Other clients may execute these scripts automatically. Continue?",
       )
     )
@@ -772,7 +773,7 @@ function App({ user }) {
       }
       if (
         Object.keys(portable).length &&
-        !confirm(
+        !await confirmDialog(
           "Export includes authorization references and ordinary folder variables. Session credentials are omitted. Review values before sharing. Continue?",
         )
       )
@@ -872,9 +873,9 @@ function App({ user }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   });
-  function duplicate() {
+  async function duplicate() {
     const next = { ...r, id: crypto.randomUUID(), name: r.name + " copy" };
-    if (!place([...items, next], next, currentFolder?.id, r.id)) return;
+    if (!(await place([...items, next], next, currentFolder?.id, r.id))) return;
     open(next);
   }
   function capture(name, value) {
@@ -1163,8 +1164,8 @@ function App({ user }) {
             {!view && section === "Collections" && (
               <button
                 title="New collection"
-                onClick={() => {
-                  const g = prompt("Collection name");
+                onClick={async () => {
+                  const g = await promptDialog("Collection name");
                   if (g?.trim()) add(g.trim());
                 }}
               >
@@ -1248,8 +1249,8 @@ function App({ user }) {
                 readOnly={view || saving}
                 collapse={C}
                 configure={editScope}
-                commit={(next) => {
-                  if (!approveMove(next)) return false;
+                commit={async (next) => {
+                  if (!(await approveMove(next))) return false;
                   update(next.items, next.layout);
                 }}
               />
@@ -1373,8 +1374,8 @@ function App({ user }) {
                 <button
                   title="Delete request"
                   disabled={items.length === 1}
-                  onClick={() => {
-                    if (confirm("Remove this request?"))
+                  onClick={async () => {
+                    if (await confirmDialog("Remove this request?"))
                       update(items.filter((i) => i !== r));
                   }}
                 >
@@ -1861,7 +1862,7 @@ function App({ user }) {
                 groups={groups}
                 folders={nodes.filter((e) => e.depth && e.node.children)}
                 currentId={currentPath.length > 1 ? currentFolder.id : ""}
-                submit={(name, group, duplicate, folderId) => {
+                submit={async (name, group, duplicate, folderId) => {
                   if (view || saving) return;
                   const next = {
                     ...r,
@@ -1872,7 +1873,7 @@ function App({ user }) {
                   const target =
                     folderId || layout.find((root) => root.name === group)?.id;
                   if (
-                    !place(
+                    !(await place(
                       duplicate
                         ? [...items, next]
                         : items.map((i) => (i === r ? next : i)),
@@ -1881,7 +1882,7 @@ function App({ user }) {
                         ? undefined
                         : target,
                       duplicate ? r.id : undefined,
-                    )
+                    ))
                   )
                     return;
                   S("Collections");

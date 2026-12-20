@@ -1,3 +1,4 @@
+import { promptDialog } from "./dialogs.js";
 import React, { useState } from "react";
 import { Trash2, Plus, Eye, EyeOff, Braces } from "lucide-react";
 import {
@@ -87,8 +88,8 @@ export function Variables({
         )}
         {scope === "Environment" && (
           <button
-            onClick={() => {
-              const name = prompt("Environment name")?.trim();
+            onClick={async () => {
+              const name = (await promptDialog("Environment name"))?.trim();
               if (name) E(name);
             }}
           >

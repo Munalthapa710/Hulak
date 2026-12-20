@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import { GitFork, GitPullRequest, RefreshCw } from "lucide-react";
 import { request } from "./Account.jsx";
@@ -90,10 +91,10 @@ export function Reviews({ id, role, user, items, version, dirty, social }) {
   async function act(op) {
     if (
       op === "merge" &&
-      !confirm("Merge these changes into the shared workspace?")
+      !await confirmDialog("Merge these changes into the shared workspace?")
     )
       return;
-    if (op === "close" && !confirm("Close this pull request without merging?"))
+    if (op === "close" && !await confirmDialog("Close this pull request without merging?"))
       return;
     E("");
     B(true);
@@ -198,8 +199,8 @@ export function Reviews({ id, role, user, items, version, dirty, social }) {
           <div className="row">
             <button
               disabled={busy}
-              onClick={() => {
-                if (!changes.length || confirm("Discard fork edits?")) F(null);
+              onClick={async () => {
+                if (!changes.length || await confirmDialog("Discard fork edits?")) F(null);
               }}
             >
               Discard fork

@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useState } from "react";
 import { request } from "./Account.jsx";
 import "./team-panel.css";
@@ -97,8 +98,8 @@ export function TeamPanel({
           {(owner || user.email === c.by) && (
             <button
               disabled={busy}
-              onClick={() => {
-                if (confirm("Delete this comment and its replies?"))
+              onClick={async () => {
+                if (await confirmDialog("Delete this comment and its replies?"))
                   act("delete-comment", { commentId: c.id });
               }}
             >
@@ -207,8 +208,8 @@ export function TeamPanel({
                 <button
                   className="outline"
                   disabled={dirty || busy}
-                  onClick={() => {
-                    if (confirm("Restore this version for everyone?"))
+                  onClick={async () => {
+                    if (await confirmDialog("Restore this version for everyone?"))
                       act("restore", { revision: entry.id, version });
                   }}
                 >
@@ -270,9 +271,9 @@ export function TeamPanel({
                   </select>
                   <button
                     disabled={busy}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm("Remove " + m.email + " from this workspace?")
+                        await confirmDialog("Remove " + m.email + " from this workspace?")
                       )
                         act("access", { account: m.account, access: "remove" });
                     }}

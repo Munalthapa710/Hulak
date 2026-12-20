@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Play, Trash2 } from "lucide-react";
 import { executeFlow } from "./scripting.js";
@@ -49,7 +50,7 @@ export function Flows({ items, send, env }) {
   }
   async function start() {
     if (
-      !confirm(
+      !await confirmDialog(
         "Run " +
           steps.length +
           " requests in order using " +

@@ -53,6 +53,12 @@ const server = await preview({
 const base = "http://127.0.0.1:4167";
 const browser = await chromium.launch({ channel: "chrome" });
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+async function respondToPopup(page, action = "Confirm", value) {
+  const popup = page.locator("dialog.relayConfirm");
+  await popup.waitFor();
+  if (value !== undefined) await popup.locator("input").fill(value);
+  await popup.getByRole("button", { name: action, exact: true }).click();
+}
 async function startDemo(page) {
   await click(page, "Import Sample Collection");
   await click(page, "Send");
@@ -212,16 +218,14 @@ try {
     ),
   );
   await click(blank, "Organize Users");
-  blank.once("dialog", async (d) => {
-    assert.match(d.message(), /Users.*5 requests/);
-    await d.dismiss();
-  });
   await click(blank, "Delete collection");
+  assert.match(await blank.locator("dialog.relayConfirm p").innerText(), /Users.*5 requests/);
+  await respondToPopup(blank, "Cancel");
   assert.equal(await blank.locator(".tree .containerName").count(), 3);
   for (const group of ["Users", "Projects", "My collection"]) {
     if (group !== "Users") await click(blank, "Organize " + group);
-    blank.once("dialog", (d) => d.accept());
     await click(blank, "Delete collection");
+    await respondToPopup(blank);
     await blank
       .getByRole("button", { name: "Organize " + group, exact: true })
       .waitFor({ state: "detached" });
@@ -590,11 +594,11 @@ try {
     ["inner", undefined],
   ]);
   await click(scoped, "Close");
-  scoped.once("dialog", (d) => d.dismiss());
   await scoped
     .locator(".entry")
     .filter({ hasText: "Scoped list" })
     .press("Alt+ArrowLeft");
+  await respondToPopup(scoped, "Cancel");
   assert.equal(
     await scoped
       .locator(".entry")
@@ -616,9 +620,9 @@ try {
   await scoped.locator(".entry").filter({ hasText: "Scoped list" }).click();
   await sendScoped();
   assert.deepEqual(observations.pop(), ["inner", undefined]);
-  scoped.once("dialog", (d) => d.accept());
   const scopedDownload = scoped.waitForEvent("download");
   await click(scoped, "Export");
+  await respondToPopup(scoped);
   const scopedFile = await readFile(
     await (await scopedDownload).path(),
     "utf8",
@@ -906,8 +910,8 @@ try {
   await tools("Performance");
   await a.getByLabel("Virtual users").fill("2");
   await a.getByLabel("Requests per user").fill("2");
-  a.once("dialog", (d) => d.accept());
   await click(a, "Start test");
+  await respondToPopup(a);
   await a.getByRole("dialog").getByText("PASS", { exact: true }).waitFor();
   await click(a, "Close");
   await tools("Scheduled checks");
@@ -956,8 +960,8 @@ try {
   await click(a, "Stop monitoring");
   await click(a, "Close");
   await tools("Flows");
-  a.once("dialog", (d) => d.accept());
   await click(a, "Run flow");
+  await respondToPopup(a);
   await a
     .locator(".relay-flow")
     .getByText(/Passed/)
@@ -972,8 +976,8 @@ try {
         base +
         '/api/demo"); pm.test("Approved nested request",()=>pm.expect(result.json().total).to.equal(3));',
     );
-  a.once("dialog", (d) => d.accept());
   await click(a, "Enable once");
+  await respondToPopup(a);
   await click(a, "Send");
   await click(a, "Send once");
   await click(a, "Test");
@@ -984,8 +988,8 @@ try {
   await a.getByLabel("Pre-request script").fill("");
   await click(a, "Post-response");
   await click(a, "Insert example");
-  a.once("dialog", (d) => d.accept());
   await click(a, "Enable once");
+  await respondToPopup(a);
   await click(a, "Send");
   await click(a, "Test");
   await a
@@ -1081,8 +1085,8 @@ try {
   await a.locator(".references").getByRole("button", { name: "firstId", exact: true }).waitFor();
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click(a, "Request settings");
-  a.once("dialog", (d) => d.accept("Demo example"));
   await click(a, "Save current response");
+  await respondToPopup(a, "Confirm", "Demo example");
   await click(a, "Replay");
   await a
     .locator(".badge")
@@ -1121,8 +1125,8 @@ try {
   await click(a, "Import Sample Collection");
   await click(a, "Save");
   await tools("Cloud runs");
-  a.once("dialog", (d) => d.accept());
   await click(a, "Schedule daily");
+  await respondToPopup(a);
   await a.getByText("Daily schedule saved.").waitFor();
   await click(a, "Close");
   await tools("Cloud runs");
@@ -1135,8 +1139,8 @@ try {
   await click(a, "Publish mock");
   const mockURL = await a.locator(".relayPanel section code").innerText();
   assert.deepEqual(await (await a.request.get(mockURL)).json(), { ok: true });
-  a.once("dialog", (d) => d.accept());
   await click(a, "Revoke");
+  await respondToPopup(a);
   await a.locator(".relayPanel section").waitFor({ state: "detached" });
   assert.equal((await a.request.get(mockURL)).status(), 404);
   await click(a, "Close");
@@ -1232,8 +1236,8 @@ try {
   await click(b, "Add review comment");
   await a.getByText("Reviewed by viewer", { exact: true }).waitFor();
   await click(b, "Close");
-  a.once("dialog", (d) => d.accept());
   await click(a, "Merge changes");
+  await respondToPopup(a);
   for (const page of [a, b])
     await page.waitForFunction(
       () =>

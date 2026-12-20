@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Plug, Unplug, Send, Trash2 } from "lucide-react";
 import { socketURL } from "./advanced-auth.js";
@@ -43,7 +44,7 @@ export function SocketTool({ vars }) {
   useEffect(() => {
     if (output.current) output.current.scrollTop = output.current.scrollHeight;
   }, [events]);
-  function connect(event) {
+  async function connect(event) {
     event.preventDefault();
     E("");
     if (socket.current) return;
@@ -56,7 +57,7 @@ export function SocketTool({ vars }) {
     }
     if (
       url.includes("{{") &&
-      !confirm("Connect using variable values at " + endpoint.origin + "?")
+      !await confirmDialog("Connect using variable values at " + endpoint.origin + "?")
     )
       return;
     try {
@@ -97,7 +98,7 @@ export function SocketTool({ vars }) {
       E("Could not open this URL. Check the protocol and subprotocols.");
     }
   }
-  function send() {
+  async function send() {
     const ws = socket.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     E("");
@@ -107,7 +108,7 @@ export function SocketTool({ vars }) {
         throw Error("Message queue limited to 1 MB.");
       if (
         message.includes("{{") &&
-        !confirm("Send expanded variables to " + new URL(ws.url).origin + "?")
+        !await confirmDialog("Send expanded variables to " + new URL(ws.url).origin + "?")
       )
         return;
       ws.send(body);

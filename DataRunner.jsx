@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
@@ -126,7 +127,7 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
     const writes = picked.filter((r) => !readOnly(r.method));
     if (
       (reviewed.length || repeats) &&
-      !confirm(
+      !await confirmDialog(
         "Start this run with " +
           reviewed.length +
           " reviewed scripts allowed on every visit?\n" +
@@ -151,7 +152,7 @@ export function DataRunner({ items, group, send, abort, open, close, env }) {
       return;
     if (
       writes.length &&
-      !confirm(
+      !await confirmDialog(
         (repeats
           ? "Repeat visits may also repeat writes, up to " +
             MAX_CALLS +

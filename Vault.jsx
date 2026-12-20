@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useEffect, useRef, useState } from "react";
 import { Lock, Trash2, Copy, KeyRound } from "lucide-react";
 import {
@@ -77,14 +78,14 @@ export function Vault({ storageKey, vault, setVault }) {
       B(false);
     }
   }
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form));
     if (
       vault &&
       entries.some((r) => r.name === data.name) &&
-      !confirm("Replace the value and permitted origin for this secret?")
+      !await confirmDialog("Replace the value and permitted origin for this secret?")
     )
       return;
     form.reset();
@@ -158,8 +159,8 @@ export function Vault({ storageKey, vault, setVault }) {
                   title="Remove secret"
                   aria-label={"Remove secret " + name}
                   disabled={busy}
-                  onClick={() => {
-                    if (confirm("Permanently remove this local secret?"))
+                  onClick={async () => {
+                    if (await confirmDialog("Permanently remove this local secret?"))
                       act(async () => {
                         await removeSecret(vault, name);
                         N("Removed from this device.");

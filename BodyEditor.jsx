@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
 import { bodyModes, fieldRows, graphFields } from "./body.js";
@@ -160,8 +161,8 @@ function GraphEditor({ body, change, view }) {
         Invalid GraphQL data.{" "}
         {!view && (
           <button
-            onClick={() => {
-              if (confirm("Clear invalid GraphQL data?")) change({ body: "" });
+            onClick={async () => {
+              if (await confirmDialog("Clear invalid GraphQL data?")) change({ body: "" });
             }}
           >
             Reset GraphQL
@@ -292,7 +293,7 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
     } catch {
       invalid = true;
     }
-  function switchMode(next) {
+  async function switchMode(next) {
     const keepRaw =
       ["json", "text", "none"].includes(mode) &&
       ["json", "text", "none"].includes(next);
@@ -304,7 +305,7 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
       ((!keepRaw && !keepRows && r.body && r.body !== "[]") ||
         loseFiles ||
         Object.values(files).some(Boolean)) &&
-      !confirm(
+      !await confirmDialog(
         "Changing format will clear incompatible fields and file selections. Continue?",
       )
     )
@@ -412,8 +413,8 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
           Invalid form fields.
           {!view && (
             <button
-              onClick={() => {
-                if (confirm("Clear invalid form fields?")) {
+              onClick={async () => {
+                if (await confirmDialog("Clear invalid form fields?")) {
                   save([]);
                   setFiles({});
                 }

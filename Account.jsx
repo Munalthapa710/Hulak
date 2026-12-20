@@ -1,3 +1,4 @@
+import { confirmDialog } from "./dialogs.js";
 import React, { useState, useEffect } from "react";
 import { UserRound, Mail, ArrowRight, Users } from "lucide-react";
 const [, id, secret] = location.hash.split("/");
@@ -40,7 +41,7 @@ export function Account({ user, dialog = false }) {
   async function signIn() {
     if (
       user &&
-      !confirm(
+      !await confirmDialog(
         "Link your current account to a verified provider identity with the same email address?",
       )
     )
