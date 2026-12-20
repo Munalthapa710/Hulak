@@ -164,8 +164,20 @@ try {
   const token = blank.getByLabel("Token", { exact: true });
   await token.fill("literal-only");
   assert.equal(await token.getAttribute("type"), "password");
-  await token.fill("{{TOKEN}}");
+  await click(blank, "Show token");
+  assert.equal(await token.getAttribute("type"), "text");
+  await click(blank, "Hide token");
+  assert.equal(await token.getAttribute("type"), "password");
+  await token.fill("");
+  await token.pressSequentially("{{");
+  assert.equal(await token.getAttribute("type"), "text");
+  assert.equal(await blank.locator(".tokenEye").count(), 0);
+  await token.press("Backspace");
+  assert.equal(await token.getAttribute("type"), "password");
+  await token.pressSequentially("{TOKEN}}");
+  assert.equal(await token.inputValue(), "{{TOKEN}}");
   await token.press("Escape");
+  await blank.mouse.move(0, 0);
   await token.hover();
   const secret = blank.getByLabel("Value for TOKEN");
   assert.equal(await secret.getAttribute("type"), "password");
@@ -174,6 +186,10 @@ try {
     "Collection",
   );
   await secret.fill("dummy-first");
+  await click(blank, "Show token");
+  assert.equal(await secret.getAttribute("type"), "text");
+  await click(blank, "Hide token");
+  assert.equal(await secret.getAttribute("type"), "password");
   await secret.press("Enter");
   await token.click();
   await blank

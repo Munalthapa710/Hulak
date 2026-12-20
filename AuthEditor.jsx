@@ -1,14 +1,51 @@
 import React, { useState, useRef, useEffect } from "react";
-import { LockKeyhole, Check, ArrowRight } from "lucide-react";
+import { LockKeyhole, Check, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { authTypes } from "./authorization.js";
 import "./authorization.css";
+
+function TokenInput({ inputRef, value, onChange, className = "", ...props }) {
+  const [visible, reveal] = useState(false);
+  const reference = value.trimStart().startsWith("{{");
+  const action = visible ? "Hide token" : "Show token";
+  return (
+    <div className="tokenInput">
+      <input
+        {...props}
+        ref={inputRef}
+        className={className + (reference ? " tokenReference" : "")}
+        type={reference || visible ? "text" : "password"}
+        value={value}
+        spellCheck={false}
+        autoCapitalize="none"
+        onChange={(e) => {
+          const next = e.target.value.trimStart();
+          if (!next || next.startsWith("{{")) reveal(false);
+          onChange(e);
+        }}
+      />
+      {!reference && (
+        <button
+          type="button"
+          className="tokenEye"
+          aria-label={action}
+          title={action}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => reveal(!visible)}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function BearerField({ value, change, group, editor }) {
   const name = value.match(/^\s*{{\s*([-\w.]{1,100})\s*}}\s*$/)?.[1];
   const [open, show] = useState(false);
   const box = useRef(null);
   const field = useRef(null);
-  const info = name && editor.resolve(name);
+  const info = name && editor?.resolve(name);
+  const inputId = React.useId();
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
@@ -35,27 +72,24 @@ function BearerField({ value, change, group, editor }) {
         }
       }}
     >
-      <label>
-        Token
-        <input
-          ref={field}
-          className={"outline" + (name ? " tokenReference" : "")}
-          type={name ? "text" : "password"}
-          value={value}
-          placeholder="{{TOKEN}}"
-          autoComplete="off"
-          spellCheck={false}
-          readOnly={editor.readOnly}
-          onChange={(e) => {
-            change(e.target.value);
-            show(true);
-          }}
-          onPointerEnter={() => show(true)}
-          onClick={() => show(true)}
-          onFocus={() => show(true)}
-        />
-      </label>
-      {open && name && !editor.readOnly && (
+      <label htmlFor={inputId}>Token</label>
+      <TokenInput
+        id={inputId}
+        inputRef={field}
+        className="outline"
+        value={value}
+        placeholder="{{TOKEN}}"
+        autoComplete="off"
+        readOnly={editor?.readOnly}
+        onChange={(e) => {
+          change(e.target.value);
+          show(true);
+        }}
+        onPointerEnter={() => show(true)}
+        onClick={() => show(true)}
+        onFocus={() => show(true)}
+      />
+      {open && info && !editor.readOnly && (
         <TokenCard
           key={JSON.stringify([
             name,
@@ -92,8 +126,7 @@ function TokenCard({ name, group, editor, info, close }) {
   return (
     <div className="tokenCard" role="group" aria-label={"Variable " + name}>
       <div className="tokenEntry">
-        <input
-          type="password"
+        <TokenInput
           autoComplete="new-password"
           maxLength={8192}
           aria-label={"Value for " + name}
@@ -262,18 +295,15 @@ export function AuthEditor({
             {field("password", "Password", "{{password}}")}
           </>
         )}
-        {settings.type === "bearer" &&
-          (tokenEditor ? (
-            <BearerField
-              key={String(collection)}
-              editor={tokenEditor}
-              group={group}
-              value={settings.token || ""}
-              change={(token) => update({ ...settings, token })}
-            />
-          ) : (
-            field("token", "Token", "{{token}}")
-          ))}
+        {settings.type === "bearer" && (
+          <BearerField
+            key={String(collection)}
+            editor={tokenEditor}
+            group={group}
+            value={settings.token || ""}
+            change={(token) => update({ ...settings, token })}
+          />
+        )}
         {settings.type === "custom" &&
           field("value", "Authorization header", "Scheme {{token}}")}
         {settings.type === "apiKey" && (
