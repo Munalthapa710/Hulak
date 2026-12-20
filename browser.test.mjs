@@ -68,13 +68,8 @@ const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 async function respondToPopup(page, action = "Confirm", value) {
   const popup = page.locator("dialog.relayConfirm");
   await popup.waitFor();
-  // Some actions open a second confirmation as soon as the first closes.
-  // Track just the dialog we answered, not the next one.
-  const current = await popup.elementHandle();
   if (value !== undefined) await popup.locator("input").fill(value);
   await popup.getByRole("button", { name: action, exact: true }).click();
-  await page.waitForFunction((element) => !element.isConnected, current);
-  await current.dispose();
 }
 async function startDemo(page) {
   await click(page, "Import Sample Collection");
@@ -315,6 +310,7 @@ try {
   });
   await methodPicker.selectOption("custom");
   await respondToPopup(probe, "Confirm", "propfind");
+  await probe.locator("dialog.relayConfirm").waitFor({ state: "detached" });
   await methodPicker
     .locator("option:checked")
     .filter({ hasText: "PROPFIND" })
