@@ -10,6 +10,7 @@ const { default: cloud } = await import("./api/cloud.js");
 const fixtureBytes = Buffer.from([0, 255, 128, 1, 2, 0, 254, 172]);
 process.env.CRON_SECRET = "local-only-test";
 const server = await preview({
+  build: { outDir: process.env.RELAY_TEST_DIST || "dist" },
   plugins: [
     {
       name: "functions",
@@ -52,6 +53,10 @@ const server = await preview({
 const base = "http://127.0.0.1:4167";
 const browser = await chromium.launch({ channel: "chrome" });
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+async function startDemo(page) {
+  await click(page, "Import Sample Collection");
+  await click(page, "Send");
+}
 async function register(p, email) {
   p.setDefaultTimeout(10000);
   await click(p, "Register");
@@ -61,7 +66,37 @@ async function register(p, email) {
 }
 try {
   const demoPage = await browser.newPage();
+  let automatic = 0;
+  demoPage.on("request", (req) => {
+    if (req.url().startsWith(base + "/api/demo")) automatic++;
+  });
   await demoPage.goto(base);
+  await demoPage.getByText("Start your workspace").waitFor();
+  assert.equal(await demoPage.locator(".tree .entry").count(), 0);
+  await click(demoPage, "Import Sample Collection");
+  await demoPage.getByLabel("Request URL").waitFor();
+  assert.equal(automatic, 0);
+  assert.equal(await demoPage.locator(".tree .containerName").count(), 2);
+  const blank = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  blank.setDefaultTimeout(7000);
+  await blank.goto(base);
+  await click(blank, "New request");
+  assert.equal(await blank.getByLabel("Request URL").inputValue(), "");
+  await blank.setViewportSize({ width: 1280, height: 800 });
+  await click(blank, "Save");
+  await blank.reload();
+  await blank.getByLabel("Request URL").waitFor();
+  assert.equal(await blank.locator(".tree .containerName").count(), 1);
+  await click(blank, "Import");
+  await click(blank, "Import Sample Collection");
+  await blank
+    .locator(".tree .entry")
+    .filter({ hasText: "List users" })
+    .waitFor();
+  assert.equal(await blank.locator(".tree .containerName").count(), 3);
+  await blank.close();
   await demoPage.addStyleTag({ content: "button{transition:none!important}" });
   const response = demoPage.waitForResponse(base + "/api/demo?limit=3&page=1");
   await click(demoPage, "Send");
@@ -253,8 +288,7 @@ try {
   const imported = await browser.newPage();
   imported.setDefaultTimeout(7000);
   await imported.goto(base);
-  await imported.locator(".badge").waitFor();
-  await imported.locator("footer input[type=file]").setInputFiles({
+  await imported.locator(".emptyWorkspace input[type=file]").setInputFiles({
     name: "fixture.json",
     mimeType: "application/json",
     buffer,
@@ -295,6 +329,7 @@ try {
   const scoped = await browser.newPage();
   scoped.setDefaultTimeout(8500);
   await scoped.goto(base);
+  await startDemo(scoped);
   await scoped.locator(".badge").waitFor();
   const sampleRequest = (name, auth) => ({
     name,
@@ -387,6 +422,23 @@ try {
   await fieldURL.press("Escape");
   await hoverToken(scoped, "missing");
   await hint.getByText("No active value").waitFor();
+  await click(scoped, "Edit missing");
+  await hint.getByLabel("Variable scope").selectOption("Collection");
+  await hint.getByLabel("Value for missing").fill(base);
+  await click(scoped, "Save variable");
+  await hoverToken(scoped, "missing");
+  await hint.getByText("Collection", { exact: true }).waitFor();
+  await hint.getByText(base, { exact: true }).waitFor();
+  await click(scoped, "Edit missing");
+  await hint.getByLabel("Value for missing").fill(base + "/v2");
+  await hint.getByLabel("Value for missing").press("Enter");
+  await hoverToken(scoped, "missing");
+  await hint.getByText(base + "/v2", { exact: true }).waitFor();
+  await click(scoped, "Edit missing");
+  await hint.getByLabel("Value for missing").fill("discard");
+  await hint.getByLabel("Value for missing").press("Escape");
+  await hoverToken(scoped, "missing");
+  await hint.getByText(base + "/v2", { exact: true }).waitFor();
   await fieldURL.fill(originalURL);
   await sendScoped();
   assert.deepEqual(observations.pop(), ["inner", "Bearer dummy-only"]);
@@ -485,6 +537,7 @@ try {
   const editor = await browser.newPage();
   editor.setDefaultTimeout(10000);
   await editor.goto(base);
+  await startDemo(editor);
   await editor.locator(".badge").waitFor();
   await editor.getByLabel("Active environment").selectOption("Staging");
   await editor.getByLabel("Request URL").fill(base + "/api/bytes");
@@ -591,6 +644,7 @@ try {
   const a = await browser.newPage();
   a.setDefaultTimeout(10000);
   await a.goto(base);
+  await startDemo(a);
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click(a, "Tree");
   await a.locator(".jsonField").filter({ hasText: "data" }).click();
@@ -621,7 +675,9 @@ try {
   await click(a, "Collections");
   await a.getByPlaceholder("Search requests").fill("");
   await click(a, "Favorite Get user by ID");
+  await click(a, "Save");
   await a.reload();
+  await click(a, "Send");
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click(a, "Favorites only");
   assert.equal(await a.locator(".tree .entry").count(), 1);
@@ -922,6 +978,8 @@ try {
   await click(a, "Log in / Register");
   await register(a, "owner@example.org");
   await a.getByLabel("Account", { exact: true }).waitFor();
+  await click(a, "Import Sample Collection");
+  await click(a, "Save");
   await tools("Cloud runs");
   a.once("dialog", (d) => d.accept());
   await click(a, "Schedule daily");

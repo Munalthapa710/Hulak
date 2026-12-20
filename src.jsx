@@ -48,7 +48,7 @@ import {
 } from "./WorkspaceTools.jsx";
 import { Maximize2, Minimize2, Eraser, CopyPlus } from "lucide-react";
 import { headerRows, requestSettings } from "./request-fields.js";
-import { selectRows, dynamic } from "./variables.js";
+import { selectRows, dynamic, checkRows } from "./variables.js";
 import { BodyEditor } from "./BodyEditor.jsx";
 import { UrlEditor } from "./UrlEditor.jsx";
 import { ScopeEditor } from "./ScopeEditor.jsx";
@@ -116,7 +116,7 @@ const root = location.origin,
   sample = root + "/api/demo",
   users = "Users",
   projects = "Projects";
-const defaults = [
+const sampleRequests = [
   make("List users", users, "GET", sample + "?limit=3&page=1"),
   make("Get user by ID", users, "GET", sample + "?id=1"),
   make("Create user", users, "POST", sample, '{\n  "name": "Maya"\n}'),
@@ -125,7 +125,7 @@ const defaults = [
   make("List projects", projects, "GET", sample + "?resource=projects"),
   make("Create project", projects, "POST", sample + "?resource=projects", "{}"),
 ];
-defaults.forEach((item, index) => {
+sampleRequests.forEach((item, index) => {
   item.id = "relay-demo-" + index;
 });
 const shared = location.hash.startsWith("#team/"),
@@ -164,7 +164,7 @@ function App({ user }) {
       : loadWorkspace(
           localStorage.getItem(treeKey),
           localStorage.getItem(storageKey),
-          defaults,
+          [],
         ),
   );
   const varKey = storageKey + ":variables:" + (shared ? id : "personal");
@@ -379,14 +379,36 @@ function App({ user }) {
       window.removeEventListener("focus", read);
     };
   }, [version, dirty, saving, modal === "Variables", liveTool(modal)]);
-  useEffect(() => {
-    if (
-      !shared &&
-      !localStorage.getItem(treeKey) &&
-      !localStorage.getItem(storageKey)
-    )
-      send(defaults[0]);
-  }, []);
+  const hasSamples = items.some((item) =>
+    sampleRequests.some((demo) => demo.id === item.id),
+  );
+  function importSamples() {
+    if (view || saving || hasSamples) return;
+    const names = new Map();
+    for (const group of [users, projects]) {
+      let name = group;
+      let suffix = 1;
+      while (layout.some((root) => root.name === name))
+        name = group + " (Sample " + suffix++ + ")";
+      names.set(group, name);
+    }
+    const list = sampleRequests.map((item) => ({
+      ...item,
+      group: names.get(item.group),
+    }));
+    const next = organize([...items, ...list], layout);
+    update(next.items, next.layout);
+    open(list[0]);
+    C((prev) => [
+      ...prev,
+      next.layout.find((node) => node.name === names.get(projects)).id,
+    ]);
+    S("Collections");
+    F("");
+    filterStars(false);
+    M("");
+    toast("7 sample requests imported. Save to keep them.");
+  }
   useEffect(() => {
     function warn(e) {
       if (dirty) {
@@ -831,6 +853,60 @@ function App({ user }) {
     personal(next);
     toast("Saved {{" + name + "}} for this session");
   }
+  if (!r && !shared)
+    return (
+      <>
+        <header>
+          <b className="brand">
+            <i>
+              <Zap fill="white" />
+            </i>
+            Relay
+          </b>
+          <span>Personal workspace</span>
+          <span className="grow" />
+          <button
+            className="account"
+            aria-label={user ? "Account" : "Log in / Register"}
+            onClick={() => M("Account")}
+          >
+            {user ? user.email[0].toUpperCase() : "Log in"}
+          </button>
+        </header>
+        <section className="emptyWorkspace">
+          <Layers size={32} />
+          <h1>Start your workspace</h1>
+          <button className="primary" onClick={() => add("My collection")}>
+            <Plus /> New request
+          </button>
+          <button className="outline" onClick={() => file.current.click()}>
+            <Upload /> Import Postman or OpenAPI JSON
+          </button>
+          <input
+            hidden
+            type="file"
+            accept=".json"
+            ref={file}
+            onChange={upload}
+          />
+          <button onClick={importSamples}>
+            <Layers /> Import Sample Collection
+          </button>
+          <small>Try 7 requests for Users and Projects.</small>
+          {notice && <p role="status">{notice}</p>}
+        </section>
+        {modal === "Account" && (
+          <div className="overlay">
+            <div className="dialog" role="dialog" aria-label="Account">
+              <button aria-label="Close" onClick={() => M("")}>
+                <X />
+              </button>
+              <Account user={user} dialog />
+            </div>
+          </div>
+        )}
+      </>
+    );
   if (!r)
     return (
       <center>
@@ -1253,6 +1329,47 @@ function App({ user }) {
               </select>
               <UrlEditor
                 {...{ r, env, rows, policies }}
+                readOnly={view || saving}
+                updateVariable={async ({
+                  key,
+                  value,
+                  scope,
+                  target,
+                  shared,
+                }) => {
+                  if (scope === "Folder") {
+                    const variables = policies[target].variables.map((v) =>
+                      v.key === key && !v.disabled ? { ...v, value } : v,
+                    );
+                    configure(target, { variables });
+                    toast("Folder value applied. Save workspace to keep it.");
+                    return;
+                  }
+                  const next = [...rows];
+                  const index = next.findIndex(
+                    (v) =>
+                      v.key === key &&
+                      v.scope === scope &&
+                      v.target === target &&
+                      !!v.shared === !!shared,
+                  );
+                  if (index < 0)
+                    next.push({
+                      key,
+                      scope,
+                      target,
+                      value,
+                      enabled: true,
+                      shared: false,
+                    });
+                  else {
+                    if (!next[index].enabled)
+                      throw Error("Enable this variable in Variables first.");
+                    next[index] = { ...next[index], value };
+                  }
+                  checkRows(next);
+                  await applyVariables(next, env);
+                }}
                 path={currentPath}
                 manage={({ scope, target }) => {
                   if (scope === "Folder") return editScope(target);
@@ -1864,6 +1981,15 @@ function App({ user }) {
               <Docs {...{ items, r, open }} close={() => M("")} />
             ) : modal === "Import" ? (
               <>
+                {!hasSamples && (
+                  <button
+                    className="outline"
+                    disabled={saving}
+                    onClick={importSamples}
+                  >
+                    <Layers /> Import Sample Collection
+                  </button>
+                )}
                 <button
                   className="outline"
                   onClick={() => {

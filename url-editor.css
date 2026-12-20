@@ -6,7 +6,7 @@
   --url-pad: 10px;
 }
 .urlEditor .urlMirror,
-main .bar .url .urlEditor input {
+main .bar .url .urlEditor > input {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -37,14 +37,14 @@ main .bar .url .urlEditor input {
   background: #512a29;
   box-shadow: 0 0 0 1px #864b48;
 }
-main .bar .url .urlEditor input {
+main .bar .url .urlEditor > input {
   position: relative;
   display: block;
   color: transparent;
   caret-color: #fff;
   background: none;
 }
-.urlEditor input::selection {
+.urlEditor > input::selection {
   background: #5589cf77;
   color: transparent;
 }
@@ -76,6 +76,43 @@ main .bar .url .urlEditor input {
   border-radius: 5px;
   color: #f5f5f5;
   min-height: 34px;
+}
+#urlValueHint:focus-within {
+  border-color: #81afff;
+}
+#urlValueHint button {
+  padding: 0;
+  justify-content: space-between;
+  color: inherit;
+}
+#urlValueHint button:first-child {
+  width: 100%;
+  min-width: 0;
+  cursor: text;
+}
+#urlValueHint svg {
+  flex: none;
+  color: #bdbdbd;
+}
+main .bar .url #urlValueHint input {
+  flex: 1;
+  padding: 0;
+  height: 18px;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  border: none;
+}
+main .bar .url .urlHint select {
+  width: 100%;
+  padding: 0;
+  margin-top: 6px;
+  font: inherit;
+}
+.urlHint [role="alert"] {
+  color: #ffa899;
 }
 #urlValueHint span,
 .urlVariableList span {

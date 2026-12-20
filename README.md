@@ -36,7 +36,7 @@ GitHub Actions runs npm ci, npm run verify and the two-browser test on main push
 
 ## Using Relay
 
-With existing dependencies, run `npm run dev -- --host localhost --port 43828 --strictPort` and open `http://localhost:43828/`. Send **List users** to see three demo users. Vite runs the same-origin demo handler. Other hosted API routes are unavailable locally. Browser saves belong to the exact hostname and port.
+With existing dependencies, run `npm run dev -- --host localhost --port 43828 --strictPort` and open `http://localhost:43828/`. New personal workspaces start empty. Choose **New request**, import a JSON file, or choose **Import Sample Collection** to add seven Users and Projects requests. In an existing workspace, find the sample under **Import**. Select **Save** to keep changes and **Send** on **List users** to see three demo users. Vite runs the same-origin demo handler. Other hosted API routes are unavailable locally. Browser saves belong to the exact hostname and port.
 
 ### Organize collections
 
@@ -60,7 +60,7 @@ The dark workbench provides workspace search, a collapsible sidebar, tab-level e
 
 Hover over a highlighted URL variable or tap it to inspect the resolved value and scope. With the cursor in the URL, press Alt + Down to inspect a variable and Escape to dismiss the card. Select **Variables in request** to open the relevant editor. Secret references stay masked. Inspecting a value leaves the URL template unchanged.
 
-1. Open Variables → Global → Add variable. Enter baseurl and https://relay-api-lab-7c26.vercel.app, then save. Send a GET request to {{baseurl}}/api/demo.
+1. Enter {{baseurl}}/api/demo in the request URL. Hover over {{baseurl}}, click the value field, choose Global for a new variable, enter https://relay-api-lab-7c26.vercel.app and press Enter. Escape cancels the edit. Send a GET request.
 2. Choose Collection to override baseurl for just that collection. Environment has highest priority. A local entry overrides the team entry in the same scope. Disabled values fall through. Reference nested variables in URLs, query values, header values, authorization and body fields.
 3. Choose Browser for device-only storage, Session for temporary secrets and Team for deliberate sharing in a team workspace. A session ends on reload. Never paste secrets in saved literal request fields. Only trusted members should edit shared requests. Review the destination before sending. Never share a secret through Team.
 4. After a request use Save response as variable. Enter firstId and data[0].id, then try {{baseurl}}/api/demo?id={{firstId}}. This value stays in the active environment for the session.

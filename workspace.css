@@ -282,3 +282,38 @@ article .response {
   width: auto;
   color: var(--accent);
 }
+.emptyWorkspace {
+  min-height: calc(100dvh - 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 12px;
+  text-align: center;
+  overflow: auto;
+}
+.emptyWorkspace > svg {
+  width: 36px;
+  height: 36px;
+  color: #87baff;
+}
+.emptyWorkspace h1 {
+  font-size: 23px;
+  margin: 4px 0 14px;
+}
+.emptyWorkspace button {
+  width: min(300px, 100%);
+  justify-content: center;
+  padding: 12px;
+  gap: 8px;
+  border-radius: 7px;
+}
+.emptyWorkspace .primary {
+  background: #397ce5;
+  color: white;
+}
+.emptyWorkspace small {
+  color: var(--muted);
+  margin-top: -12px;
+}

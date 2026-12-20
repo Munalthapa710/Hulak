@@ -26,7 +26,16 @@ export function previewValues(rows, group, env, path, policies) {
       return { scope: "Dynamic", value: "Generated when sent" };
     if (key.startsWith("vault:"))
       return { scope: "Vault", value: "Hidden", masked: true };
-    if (!row) return { ...meta, value: "No active value", missing: true };
+    if (!row)
+      return {
+        ...meta,
+        value: "No active value",
+        missing: true,
+        editable:
+          !protectedKey(key) &&
+          !secret.has(key) &&
+          /^[-a-zA-Z0-9_.]{1,100}$/.test(key),
+      };
     const seen = new Set();
     function inspect(name) {
       if (seen.has(name)) return;
@@ -52,7 +61,13 @@ export function previewValues(rows, group, env, path, policies) {
     }
     try {
       inspect(key);
-      return { ...meta, value: expand("{{" + key + "}}", values) || "(empty)" };
+      return {
+        ...meta,
+        value: expand("{{" + key + "}}", values) || "(empty)",
+        editable: true,
+        raw: row.value,
+        shared: !!row.shared,
+      };
     } catch (e) {
       if (e.message === "private")
         return { ...meta, value: "Hidden", masked: true };

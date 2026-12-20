@@ -1,9 +1,115 @@
 import React, { useRef, useState, useEffect, useLayoutEffect } from "react";
-import { ArrowRight, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldCheck, Check, Pencil } from "lucide-react";
 import { previewValues, tokens } from "./url-preview.js";
 import "./url-editor.css";
 
-export function UrlEditor({ r, env, rows, path, policies, manage, children }) {
+function ValueField({ name, info, update, close, group, env, readOnly }) {
+  const [draft, edit] = useState(null);
+  const [scope, choose] = useState(
+    info.missing ? (group ? "Collection" : "Global") : info.scope,
+  );
+  const [error, report] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (busy || readOnly) return;
+    setBusy(true);
+    try {
+      const target = info.missing
+        ? { Global: "", Collection: group, Environment: env }[scope]
+        : info.target;
+      await update({
+        key: name,
+        scope,
+        target,
+        shared: info.shared,
+        value: draft,
+      });
+      close();
+    } catch (e) {
+      report(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (draft === null)
+    return (
+      <div id="urlValueHint">
+        {info.editable && !readOnly ? (
+          <button
+            type="button"
+            aria-label={"Edit " + name}
+            onClick={() => edit(info.raw ?? "")}
+          >
+            <span>{info.value}</span>
+            <Pencil />
+          </button>
+        ) : (
+          <span>{info.value}</span>
+        )}
+        {info.masked && <ShieldCheck aria-label="Private value" />}
+      </div>
+    );
+  return (
+    <>
+      <div id="urlValueHint">
+        <input
+          autoFocus
+          aria-label={"Value for " + name}
+          autoComplete="off"
+          placeholder={"Set " + name}
+          maxLength={8192}
+          value={draft}
+          readOnly={busy || readOnly}
+          onChange={(e) => {
+            edit(e.target.value);
+            report("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              save();
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={busy || readOnly}
+          aria-label="Save variable"
+          title="Save variable (Enter)"
+          onClick={save}
+        >
+          <Check />
+        </button>
+      </div>
+      {info.missing && (
+        <select
+          aria-label="Variable scope"
+          value={scope}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {group && <option value="Collection">Collection · {group}</option>}
+          {env && <option value="Environment">Environment · {env}</option>}
+          <option>Global</option>
+        </select>
+      )}
+      {info.shared && <small>Saving updates the shared workspace.</small>}
+      {error && <div role="alert">{error}</div>}
+    </>
+  );
+}
+
+export function UrlEditor({
+  r,
+  env,
+  rows,
+  path,
+  policies,
+  manage,
+  children,
+  readOnly,
+  updateVariable,
+}) {
   const ref = useRef(null),
     mirror = useRef(null),
     timer = useRef(null);
@@ -51,6 +157,7 @@ export function UrlEditor({ r, env, rows, path, policies, manage, children }) {
   }
   function point(event) {
     if (event.target !== input()) return;
+    if (ref.current.querySelector(".urlHint:focus-within")) return;
     const marker = markers().find((el) => {
       const rect = el.getBoundingClientRect();
       return event.clientX >= rect.left && event.clientX <= rect.right;
@@ -73,7 +180,7 @@ export function UrlEditor({ r, env, rows, path, policies, manage, children }) {
   useLayoutEffect(() => {
     sync();
     hide();
-  }, [r.url, r.id]);
+  }, [r.url, r.id, r.group, env]);
   useEffect(() => {
     function outside(e) {
       if (!ref.current?.contains(e.target)) hide();
@@ -157,10 +264,22 @@ export function UrlEditor({ r, env, rows, path, policies, manage, children }) {
           onPointerEnter={() => clearTimeout(timer.current)}
           onFocus={() => clearTimeout(timer.current)}
         >
-          <div id="urlValueHint" aria-live="polite">
-            <span>{popup.value}</span>
-            {popup.masked && <ShieldCheck aria-label="Private value" />}
-          </div>
+          <ValueField
+            key={JSON.stringify([
+              active.key,
+              popup.scope,
+              popup.target,
+              popup.shared,
+              popup.raw,
+            ])}
+            name={active.key}
+            info={popup}
+            update={updateVariable}
+            group={r.group}
+            env={env}
+            readOnly={readOnly}
+            close={hide}
+          />
           <div className="urlHintRow">
             <button
               disabled={popup.scope === "Dynamic"}
