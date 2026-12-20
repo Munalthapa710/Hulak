@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
 import { bodyModes, fieldRows, graphFields } from "./body.js";
 import "./body.css";
+import { headerRows, editHeaders, editHeaderText } from "./request-fields.js";
 
 const empty = () => ({ key: "", value: "", enabled: true, type: "text" });
 
@@ -40,21 +41,17 @@ function HeaderEditor({ r, change, view }) {
   const [bulk, B] = useState(false);
   const lines = r.headers.split("\n").filter((s) => s.trim());
   const invalid = lines.some((l) => l.indexOf(":") < 0);
-  const rows = lines.map((line) => {
-    const split = line.indexOf(":");
-    return {
-      key: line.slice(0, split),
-      value: line.slice(split + 1).replace(/^ /, ""),
-    };
-  });
+  const rows = headerRows(r);
   function save(next) {
-    change({ headers: next.map((v) => v.key + ": " + v.value).join("\n") });
+    change(editHeaders(next));
   }
   return (
     <>
       <div className="request-toolbar">
         <strong>Request headers</strong>
-        <small>Use variables for secrets</small>
+        <small>
+          {bulk ? "Enabled headers only" : "Use variables for secrets"}
+        </small>
         <button disabled={invalid} onClick={() => B(!bulk)}>
           {bulk || invalid ? "Table" : "Bulk edit"}
         </button>
@@ -66,7 +63,7 @@ function HeaderEditor({ r, change, view }) {
             readOnly={view}
             value={r.headers}
             placeholder="Accept: application/json"
-            onChange={(e) => change({ headers: e.target.value })}
+            onChange={(e) => change(editHeaderText(r, e.target.value))}
           />
           {invalid && (
             <small role="alert">
@@ -75,43 +72,77 @@ function HeaderEditor({ r, change, view }) {
           )}
         </>
       ) : (
-        <div className="request-fields">
+        <div className="request-fields headerFields">
           <div className="request-field labels">
+            <input
+              aria-label="Enable all headers"
+              type="checkbox"
+              disabled={view || !rows.length}
+              checked={!!rows.length && rows.every((row) => row.enabled)}
+              onChange={(e) =>
+                save(rows.map((row) => ({ ...row, enabled: e.target.checked })))
+              }
+            />
             <span>Key</span>
             <span>Value</span>
+            <span>Description</span>
             <span />
           </div>
-          {[...rows, ...(view ? [] : [empty()])].map((v, i) => (
-            <div className="request-field" key={i}>
-              {["key", "value"].map((k) => (
-                <input
-                  key={k}
-                  aria-label={"Header " + k + " " + (i + 1)}
-                  readOnly={view}
-                  value={v[k]}
-                  placeholder={k === "key" ? "Accept" : "application/json"}
-                  onChange={(e) => {
-                    const next = [...rows];
-                    next[i] = {
-                      ...v,
-                      [k]:
-                        k === "key"
-                          ? e.target.value.replaceAll(":", "")
-                          : e.target.value,
-                    };
-                    save(next);
-                  }}
-                />
-              ))}
-              <button
-                disabled={view || i === rows.length}
-                aria-label={"Remove header " + (i + 1)}
-                onClick={() => save(rows.filter((_, idx) => idx !== i))}
+          {[...rows, ...(view ? [] : [{ ...empty(), description: "" }])].map(
+            (v, i) => (
+              <div
+                className={"request-field" + (v.enabled ? "" : " inactive")}
+                key={i}
               >
-                {i < rows.length && <Trash2 />}
-              </button>
-            </div>
-          ))}
+                <input
+                  type="checkbox"
+                  aria-label={"Enable header " + (i + 1)}
+                  disabled={view || i === rows.length}
+                  checked={v.enabled}
+                  onChange={(e) =>
+                    save(
+                      rows.map((row, j) =>
+                        i === j ? { ...row, enabled: e.target.checked } : row,
+                      ),
+                    )
+                  }
+                />
+                {["key", "value", "description"].map((k) => (
+                  <input
+                    key={k}
+                    aria-label={"Header " + k + " " + (i + 1)}
+                    readOnly={view}
+                    value={v[k]}
+                    placeholder={
+                      k === "key"
+                        ? "Accept"
+                        : k === "value"
+                          ? "application/json"
+                          : "Optional"
+                    }
+                    onChange={(e) => {
+                      const next = [...rows];
+                      next[i] = {
+                        ...v,
+                        [k]:
+                          k === "key"
+                            ? e.target.value.replaceAll(":", "")
+                            : e.target.value,
+                      };
+                      save(next);
+                    }}
+                  />
+                ))}
+                <button
+                  disabled={view || i === rows.length}
+                  aria-label={"Remove header " + (i + 1)}
+                  onClick={() => save(rows.filter((_, idx) => idx !== i))}
+                >
+                  {i < rows.length && <Trash2 />}
+                </button>
+              </div>
+            ),
+          )}
           {view && !rows.length && <p>No request headers</p>}
         </div>
       )}

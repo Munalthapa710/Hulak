@@ -1,0 +1,138 @@
+.tree .collectionNode {
+  display: flex;
+  align-items: center;
+  padding-left: var(--indent);
+  gap: 0;
+  border-radius: 5px;
+  position: relative;
+}
+.collectionNode[draggable="true"] {
+  cursor: grab;
+}
+.tree .collectionNode > button {
+  flex: none;
+  width: 28px;
+  justify-content: center;
+  padding: 5px;
+}
+.tree .collectionNode > button:first-child {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  justify-content: flex-start;
+  gap: 5px;
+  text-align: left;
+  padding-inline: 4px;
+}
+.tree .collectionNode .entry em {
+  width: 43px;
+  font-size: 10px;
+}
+.collectionNode .containerName > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.collectionNode .containerName > small {
+  margin-left: auto;
+  font-weight: 400;
+}
+.collectionNode .containerName svg {
+  width: 14px;
+}
+.collectionNode .nodeActions {
+  color: var(--muted);
+}
+.collectionNode[data-drop="before"] {
+  box-shadow: inset 0 2px var(--accent);
+}
+.collectionNode[data-drop="after"] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.collectionNode[data-drop="inside"] {
+  background: #dfedff;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.organizeDialog {
+  width: min(365px, 94vw);
+  max-height: 88dvh;
+  border: 1px solid var(--line);
+  padding: 0;
+  border-radius: 12px;
+  color: inherit;
+  box-shadow: 0 22px 72px #1a274729;
+}
+.organizeDialog::backdrop {
+  background: #17203955;
+}
+.organizeDialog > div,
+.organizeDialog form,
+.organizeDialog label {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.organizeDialog > div {
+  padding: 18px;
+}
+.organizeDialog .row {
+  padding: 0;
+}
+.organizeDialog strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.organizeDialog .orderButtons {
+  display: flex;
+  gap: 8px;
+}
+.organizeDialog form {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.organizeDialog label {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 5px;
+}
+.organizeDialog input,
+.organizeDialog select {
+  width: 100%;
+  font-weight: 400;
+  padding: 10px;
+  border: 1px solid #c6cbd2;
+  border-radius: 6px;
+}
+.organizeDialog p {
+  font-size: 12px;
+}
+.organizeDialog p[role="alert"] {
+  color: #b52632;
+}
+.tree .organizeDialog button {
+  justify-content: center;
+}
+.tree .organizeDialog .row button {
+  width: auto;
+}
+@media (max-width: 850px) {
+  aside.show {
+    width: min(350px, 94vw);
+  }
+  .tree .collectionNode > button {
+    min-height: 44px;
+    width: 36px;
+  }
+  .tree .organizeDialog button {
+    min-height: 44px;
+  }
+}
+.organizeDialog small {
+  white-space: normal;
+  line-height: 1.5;
+}
+.tree .containerName:disabled {
+  opacity: 1;
+}

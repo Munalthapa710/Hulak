@@ -25,6 +25,22 @@ test("five templates preserve unresolved values and omit credentials from URLs, 
     );
   }
 });
+test("snippets encode path literals, keep variable references and mask sensitive keys", () => {
+  const r = {
+    ...request,
+    url: "{{baseurl}}/users/:id/:token?to=/:id",
+    pathParams: [
+      { key: "id", value: "a/b {{row}}" },
+      { key: "token", value: "HIDDEN" },
+    ],
+  };
+  for (const lang of languages) {
+    const source = codeSample(r, lang);
+    assert.ok(source.includes("/users/a%2Fb%20{{row}}/"));
+    assert.ok(source.includes("?to=/:id"));
+    assert.doesNotMatch(source, /HIDDEN/);
+  }
+});
 test("form templates preserve repeats, ignore disabled fields and substitute files without paths", () => {
   const body = JSON.stringify([
     { key: "tag", value: "first", enabled: true, type: "text" },

@@ -90,6 +90,14 @@ test("Vault values cannot be routed to URLs, indirect URLs or query API keys", a
   await saveSecret(vault, entry);
   const r = request();
   const data = { ...vars, indirect: "{{vault:session}}" };
+  for (const value of ["{{vault:session}}", "{{indirect}}"]) {
+    const path = {
+      ...r,
+      url: origin + "/:id",
+      pathParams: [{ key: "id", value }],
+    };
+    assert.throws(() => buildVaultRequest(vault, path, data), /URLs/);
+  }
   for (const url of [
     origin + "/{{vault:session}}",
     origin + "?key={{indirect}}",

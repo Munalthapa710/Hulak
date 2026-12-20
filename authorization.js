@@ -1,6 +1,6 @@
 // The caller owns these settings in React state. Never attach them to a saved request.
 export const authTypes = {
-  inherit: "Inherit from collection",
+  inherit: "Inherit from parent",
   none: "No Auth",
   bearer: "Bearer Token",
   basic: "Basic Auth",
@@ -44,6 +44,10 @@ export function applyAuthorization(
   expand = (s) => s,
 ) {
   const config = effectiveAuth(auth, collectionAuth);
+  if (config.required?.some((k) => !config[k]))
+    throw Error(
+      "Re-enter the missing session credentials in Auth before sending.",
+    );
   function field(key, label) {
     const value = expand(config[key] || "");
     if (!value.trim()) throw Error("Enter " + label + " in Auth.");

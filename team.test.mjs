@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { auth, team, outbox } from "./fake.test.mjs";
 import { make } from "./core.js";
+import { organize, addFolder, moveNode } from "./collections.js";
 function client() {
   let cookie = "";
   return async (fn, method, body = {}, query = {}, expected = 200) => {
@@ -132,6 +133,56 @@ test("workspace collaboration and version history", async (t) => {
     if (join) await action(member, "accept", { secret });
     return { id, version, get, action, secret };
   }
+
+  await t.test(
+    "shared nested moves persist, reject viewer changes and survive a legacy field-only save",
+    async () => {
+      const { id, version, get } = await setup();
+      const initial = organize(doc.items);
+      const folders = addFolder(initial, initial.layout[0].id, "Inspector");
+      const nested = moveNode(
+        folders,
+        first.id,
+        folders.layout[0].children.at(-1).id,
+      );
+      const saved = await owner(team, "PUT", { doc: nested, version }, { id });
+      const snapshot = await get(member);
+      assert.deepEqual(snapshot.doc.layout, nested.layout);
+      assert.deepEqual(
+        snapshot.doc.items.map((i) => i.id),
+        [second.id, first.id],
+      );
+      await member(
+        team,
+        "PUT",
+        { doc: initial, version: saved.version },
+        { id },
+        403,
+      );
+      await owner(
+        team,
+        "PUT",
+        {
+          doc: { ...nested, layout: [...nested.layout, ...nested.layout] },
+          version: saved.version,
+        },
+        { id },
+        400,
+      );
+      await owner(
+        team,
+        "PUT",
+        {
+          doc: { items: doc.items.map((i) => ({ ...i, note: "legacy" })) },
+          version: saved.version,
+        },
+        { id },
+      );
+      const after = await get(owner);
+      assert.deepEqual(after.doc.layout, nested.layout);
+      assert.equal(after.doc.items[1].note, "legacy");
+    },
+  );
 
   await t.test(
     "owner can cancel an invitation and the email link immediately stops working",

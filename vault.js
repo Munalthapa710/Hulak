@@ -239,7 +239,7 @@ export function buildVaultRequest(
   });
   let url, opts;
   try {
-    [url, opts] = build(r, guarded, auth, collectionAuth, files);
+    [url, opts] = build(r, guarded, auth, collectionAuth, files, forbidden);
   } catch (e) {
     if (used.size)
       throw Error(

@@ -1,4 +1,6 @@
 import { Vault, useVault } from "./Vault.jsx";
+import { CollectionTree } from "./CollectionTree.jsx";
+import { organize, loadWorkspace, entries, moveNode } from "./collections.js";
 const GraphStudio = React.lazy(() => import("./GraphStudio.jsx"));
 const RpcStudio = React.lazy(() =>
   import("./GrpcTool.jsx").then((m) => ({ default: m.GrpcTool })),
@@ -38,21 +40,33 @@ import {
 } from "./Workbench.jsx";
 import { Monitor, useMonitor } from "./Monitor.jsx";
 import { Options } from "./Options.jsx";
+import { readResponse } from "./response-data.js";
+import {
+  ResponseHeaders,
+  PaneDivider,
+  RequestLocation,
+} from "./WorkspaceTools.jsx";
+import { Maximize2, Minimize2, Eraser, CopyPlus } from "lucide-react";
+import { headerRows, requestSettings } from "./request-fields.js";
 import { selectRows, dynamic } from "./variables.js";
 import { BodyEditor } from "./BodyEditor.jsx";
+import { UrlEditor } from "./UrlEditor.jsx";
+import { ScopeEditor } from "./ScopeEditor.jsx";
+import {
+  resolvePolicy,
+  savedPolicies,
+  changedScope,
+  portableAuth,
+} from "./scope-policy.js";
 import { AuthEditor } from "./AuthEditor.jsx";
 import { hasAuthorization } from "./authorization.js";
 import { Assertions, Capture } from "./Assertions.jsx";
 import { runAssertions } from "./assertions.js";
-import {
-  RequestTabs,
-  Params,
-  paramsFor,
-  ResponseTools,
-  Docs,
-} from "./RequestTools.jsx";
+import { RequestTabs, Params, ResponseTools, Docs } from "./RequestTools.jsx";
 import { CurlImport } from "./CurlImport.jsx";
 import { fromOpenApi } from "./openapi.js";
+import { pathParamsFor } from "./path-params.js";
+import { paramsFor, editUrl } from "./query-params.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -87,9 +101,13 @@ import {
   methods,
   sensitive,
   toPostman,
-  fromPostman,
+  importCollection,
 } from "./core";
 import "./style.css";
+import "./workspace.css";
+import { ActivityRail, StatusBar } from "./WorkbenchChrome.jsx";
+import { Settings2, FileText, Braces as VarIcon } from "lucide-react";
+import "./workbench-shell.css";
 import { Variables, References } from "./Variables.jsx";
 import { values, importedRows, protectedKey } from "./variables.js";
 import { Play, CodeXml } from "lucide-react";
@@ -114,7 +132,7 @@ const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
   personalKey = "relay-v1";
 window.onhashchange = () => location.reload();
-async function team(method = "GET", items, version, name, variables) {
+async function team(method = "GET", items, version, name, variables, layout) {
   const res = await fetch("/api/team?id=" + id, {
     method,
     headers: {
@@ -122,7 +140,7 @@ async function team(method = "GET", items, version, name, variables) {
       "Content-Type": "application/json",
     },
     body: items
-      ? JSON.stringify({ doc: { items, variables }, version, name })
+      ? JSON.stringify({ doc: { items, variables, layout }, version, name })
       : undefined,
   });
   const data = await res.json();
@@ -139,7 +157,16 @@ function App({ user }) {
     modalName === "Collection runner" || modalName === "Flows";
 
   const storageKey = user ? personalKey + ":" + user.email : personalKey;
-  const local = localStorage.getItem(storageKey);
+  const treeKey = storageKey + ":tree-v2";
+  const [initial] = useState(() =>
+    shared
+      ? organize([])
+      : loadWorkspace(
+          localStorage.getItem(treeKey),
+          localStorage.getItem(storageKey),
+          defaults,
+        ),
+  );
   const varKey = storageKey + ":variables:" + (shared ? id : "personal");
   const [vault, setVault] = useVault(varKey),
     [social, setSocial] = useState(null);
@@ -170,7 +197,7 @@ function App({ user }) {
     M("");
     toast("Variables saved");
   }
-  const initial = shared ? [] : local ? JSON.parse(local) : defaults;
+  const savedItems = useRef(initial.items);
   const starKey = varKey + ":favorites";
   const [stars, mark] = useState(() => {
       try {
@@ -193,23 +220,39 @@ function App({ user }) {
     }
   }
   const [settings, Settings] = useState({ timeout: 30, redirect: true }),
+    [expanded, expandPane] = useState(false),
+    [editorHeight, resizeEditor] = useState(null),
     [examples, Examples] = useState({});
   const [role, roleSet] = useState("viewer"),
     [teamName, nameSet] = useState("Team workspace");
-  const [items, set] = useState(initial),
-    [active, select] = useState(initial[0]?.id),
+  const [doc, set] = useState(initial);
+  const { items, layout } = doc;
+  const [active, select] = useState(initial.items[0]?.id),
     [tab, T] = useState("Params"),
     [output, O] = useState("Body"),
     [filter, F] = useState(""),
     [history, H] = useState([]),
     [section, S] = useState("Collections"),
-    [collapsed, C] = useState([projects]),
+    [collapsed, C] = useState(() =>
+      initial.layout
+        .filter((root) => root.name === projects)
+        .map((root) => root.id),
+    ),
     [modal, M] = useState(""),
     [env, E] = useState(() => localStorage.getItem(varKey + ":env") || "Local"),
-    [auth, A] = useState({}),
-    [collectionAuth, CA] = useState({}),
+    [policies, setPolicies] = useState(
+      () =>
+        initial.policies ||
+        (shared
+          ? JSON.parse(localStorage.getItem(varKey + ":policies") || "{}")
+          : {}),
+    ),
+    [editingScope, editScope] = useState(null),
+    [variableScope, selectVariableScope] = useState("Global"),
+    [hiddenSidebar, hideSidebar] = useState(false),
+    [split, splitPane] = useState(false),
     [files, setFiles] = useState({}),
-    [tabs, setTabs] = useState(initial.slice(0, 1).map((x) => x.id)),
+    [tabs, setTabs] = useState(initial.items.slice(0, 1).map((x) => x.id)),
     [query, Q] = useState(null),
     [wrap, Wp] = useState(false),
     [responses, R] = useState({}),
@@ -255,7 +298,8 @@ function App({ user }) {
             Z("Conflict • reload");
             return;
           }
-          set(data.doc.items);
+          set(organize(data.doc.items, data.doc.layout));
+          savedItems.current = data.doc.items;
           publicRows(
             (data.doc.variables || []).map((v) => ({
               ...v,
@@ -274,7 +318,9 @@ function App({ user }) {
           if ([401, 403, 404].includes(e.status)) {
             abort.current?.abort();
             M("");
-            set([]);
+            set(organize([]));
+            savedItems.current = [];
+            H([]);
             R({});
             publicRows([]);
             setFiles({});
@@ -334,7 +380,12 @@ function App({ user }) {
     };
   }, [version, dirty, saving, modal === "Variables", liveTool(modal)]);
   useEffect(() => {
-    if (!shared && !local) send(defaults[0]);
+    if (
+      !shared &&
+      !localStorage.getItem(treeKey) &&
+      !localStorage.getItem(storageKey)
+    )
+      send(defaults[0]);
   }, []);
   useEffect(() => {
     function warn(e) {
@@ -346,15 +397,46 @@ function App({ user }) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  function update(next) {
+  function configure(id, patch) {
+    setPolicies((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+    if (!view) D(true);
+  }
+  function approveMove(next, copyOf) {
+    return (
+      !changedScope(doc, next, policies, rows, copyOf) ||
+      confirm(
+        "This move or copy changes the parent scope. Inherited authorization, variables and the resolved destination may change for all affected requests. Explicit overrides stay with moved items. Review before sending. Continue?",
+      )
+    );
+  }
+  function update(next, tree = layout) {
     if (view || saving) return;
-    set(next);
+    set(organize(next, tree));
     D(true);
+  }
+  function place(next, item, parentId, copyOf) {
+    const before = organize(next, layout);
+    const after = parentId ? moveNode(before, item.id, parentId) : before;
+    if (!approveMove(after, copyOf)) return false;
+    if (copyOf && policies[copyOf]?.auth) {
+      const auth = portableAuth(policies[copyOf].auth);
+      configure(item.id, { auth });
+      if (auth?.required) toast("Copy needs its own session credentials.");
+    }
+    update(after.items, after.layout);
+    reveal(item.id, after.layout);
+    return true;
+  }
+  function reveal(id, tree = layout) {
+    const path = entries(tree).find((e) => e.id === id)?.parents || [];
+    C((prev) => prev.filter((k) => !path.some((p) => p.id === k)));
   }
   function change(ch) {
     update(items.map((i) => (i === r ? { ...r, ...ch } : i)));
   }
   function open(i) {
+    reveal(i.id);
+    expandPane(false);
     setTabs((prev) => [...new Set([...prev, r?.id, i.id].filter(Boolean))]);
     Q(null);
     select(i.id);
@@ -362,11 +444,10 @@ function App({ user }) {
     O("Body");
     L(false);
   }
-  function add(group) {
+  function add(group, parentId) {
     const i = make("New request", group);
-    update([...items, i]);
+    place([...items, i], i, parentId);
     open(i);
-    C(collapsed.filter((g) => g !== group));
     F("");
     filterStars(false);
     S("Collections");
@@ -379,16 +460,26 @@ function App({ user }) {
       if (
         (shared || create) &&
         items.some((i) =>
-          Object.entries(parse(i.headers)).some(
-            ([k, v]) => sensitive(k) && !/^{{[^{}]+}}$/.test(v),
-          ),
+          [
+            ...Object.entries(parse(i.headers)),
+            ...headerRows(i).map((h) => [h.key, h.value]),
+          ].some(([k, v]) => sensitive(k) && !/^{{[^{}]+}}$/.test(v)),
         )
       )
         throw Error(
           "Move sensitive headers into private variables before sharing.",
         );
       G(true);
-      if (!shared) localStorage.setItem(storageKey, JSON.stringify(items));
+      if (!shared)
+        localStorage.setItem(
+          treeKey,
+          JSON.stringify({
+            version: 2,
+            items,
+            layout,
+            policies: savedPolicies(layout, policies),
+          }),
+        );
       if (shared || create) {
         const data = await team(
           create ? "POST" : "PUT",
@@ -396,6 +487,7 @@ function App({ user }) {
           version,
           teamName,
           published,
+          layout,
         );
         if (create) {
           D(false);
@@ -405,6 +497,12 @@ function App({ user }) {
         W(data.version);
         Z("Synced");
       }
+      if (shared)
+        localStorage.setItem(
+          varKey + ":policies",
+          JSON.stringify(savedPolicies(layout, policies)),
+        );
+      savedItems.current = items;
       D(false);
       toast("Workspace saved");
       return true;
@@ -420,12 +518,22 @@ function App({ user }) {
     O("Body");
     const controller = new AbortController();
     abort.current = controller;
+    const options = requestSettings(i, settings);
     const timeout = setTimeout(
       () => controller.abort(),
-      settings.timeout * 1000,
+      options.timeout * 1000,
     );
     try {
-      const ctx = scriptContext(rows, i.group, env, extraVars, iteration);
+      const path = entries(layout).find((e) => e.id === i.id)?.parents || [];
+      const { auth, folder } = resolvePolicy(path, policies, i.id);
+      const ctx = scriptContext(
+        rows,
+        i.group,
+        env,
+        extraVars,
+        iteration,
+        folder,
+      );
       ctx.network = { items, signal: controller.signal };
       const pre = await runArmedScript(i, "pre", ctx);
       const outgoing = pre.request || i;
@@ -444,14 +552,14 @@ function App({ user }) {
         vault,
         outgoing,
         scriptVars,
-        auth[i.id],
-        collectionAuth[i.group],
+        auth,
+        undefined,
         files[i.id],
       );
       if (
         shared &&
         (agent ||
-          hasAuthorization(auth[i.id], collectionAuth[i.group]) ||
+          hasAuthorization(auth) ||
           Object.keys(files[i.id] || {}).length ||
           JSON.stringify(outgoing).includes("{{")) &&
         !confirm("Send private values to " + new URL(url).origin + "?")
@@ -460,28 +568,12 @@ function App({ user }) {
       const start = performance.now(),
         res = await agentFetch(agent, url, {
           ...opts,
-          redirect: !usesVault && settings.redirect ? "follow" : "error",
+          redirect: !usesVault && options.redirect ? "follow" : "error",
           signal: controller.signal,
         });
-      let raw = "",
-        size = 0;
-      if (res.body) {
-        const reader = res.body.getReader(),
-          decoder = new TextDecoder();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.length;
-          if (size > 2000000) {
-            await reader.cancel();
-            throw Error("Response exceeds the 2 MB preview limit.");
-          }
-          raw += decoder.decode(value, { stream: true });
-        }
-        raw += decoder.decode();
-      }
+      const data = await readResponse(res, usesVault, redact);
+      const { raw } = data;
       const time = Math.round(performance.now() - start);
-      raw = redact(raw);
       const safeHeaders = new Headers(
         [...res.headers].map(([k, v]) => [k, redact(v)]),
       );
@@ -527,10 +619,9 @@ function App({ user }) {
       R((prev) => ({
         ...prev,
         [i.id]: {
+          ...data,
           body,
-          raw,
           time,
-          size,
           status: res.status + " " + res.statusText,
           ok: res.ok,
           headers: [...safeHeaders].map((pair) => pair.join(": ")).join("\n"),
@@ -541,7 +632,16 @@ function App({ user }) {
       const { id, name, method, group } = i;
       H((prev) =>
         [
-          { id, name, method, group, url: i.url, time, status: res.status },
+          {
+            id,
+            name,
+            method,
+            group,
+            url: i.url,
+            time,
+            status: res.status,
+            template: i,
+          },
           ...prev,
         ].slice(0, 50),
       );
@@ -592,9 +692,31 @@ function App({ user }) {
     )
       return;
     try {
+      const portable = savedPolicies(layout, policies);
+      for (const root of layout) {
+        const variables = privateRows
+          .filter(
+            (v) =>
+              v.portable &&
+              v.scope === "Collection" &&
+              v.target === root.name &&
+              !v.private &&
+              !protectedKey(v.key),
+          )
+          .map((v) => ({ key: v.key, value: v.value, disabled: !v.enabled }));
+        if (variables.length)
+          portable[root.id] = { ...portable[root.id], variables };
+      }
+      if (
+        Object.keys(portable).length &&
+        !confirm(
+          "Export includes authorization references and ordinary folder variables. Session credentials are omitted. Review values before sharing. Continue?",
+        )
+      )
+        return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
-        new Blob([JSON.stringify(toPostman(items), null, 2)]),
+        new Blob([JSON.stringify(toPostman(items, layout, portable), null, 2)]),
       );
       a.download = "Relay.postman_collection.json";
       a.click();
@@ -606,9 +728,20 @@ function App({ user }) {
   async function upload(e) {
     try {
       const data = JSON.parse(await e.target.files[0].text());
-      const list = data.openapi ? fromOpenApi(data) : fromPostman(data, items);
+      const imported = data.openapi
+        ? { items: fromOpenApi(data), layout: [] }
+        : importCollection(data, items, layout);
+      const list = imported.items;
       const updated = [...privateRows];
-      for (const row of importedRows(data, list))
+      const added = imported.policies || {};
+      const incoming = imported.layout.flatMap((root) => {
+        const vars = added[root.id]?.variables || [];
+        if (added[root.id]) delete added[root.id].variables;
+        return importedRows({ variable: vars }, [{ group: root.name }]).map(
+          (v) => ({ ...v, portable: true }),
+        );
+      });
+      for (const row of data.openapi ? importedRows(data, list) : incoming)
         if (
           !updated.some(
             (v) =>
@@ -620,12 +753,29 @@ function App({ user }) {
           updated.push(row);
       persist(updated);
       personal(updated);
-      update([...items, ...list]);
-      open(list[0]);
-      toast("Imported • check for secrets before saving");
+      setPolicies((prev) => ({ ...savedActive(prev), ...added }));
+      function savedActive(prev) {
+        return Object.fromEntries(
+          entries(layout)
+            .filter((e) => Object.hasOwn(prev, e.id))
+            .map((e) => [e.id, prev[e.id]]),
+        );
+      }
+      update([...items, ...list], [...layout, ...imported.layout]);
+      if (list.length) open(list[0]);
+      S("Collections");
+      F("");
+      filterStars(false);
+      toast(
+        Object.keys(added).length
+          ? "Imported scope settings. Literal credentials omitted. Review Auth before sending."
+          : "Imported • check for secrets before saving",
+      );
     } catch (e) {
       toast(
-        e.message?.startsWith("Duplicate request ID")
+        /^(Duplicate request ID|Unsupported|Use unique variable)/.test(
+          e.message,
+        )
           ? e.message
           : "Choose Postman v2.1 or OpenAPI 3 JSON",
       );
@@ -633,8 +783,15 @@ function App({ user }) {
     e.target.value = "";
   }
   useEffect(() => {
+    if (modal !== "Variables") selectVariableScope("Global");
     function shortcut(e) {
-      if (!r || modal || !(e.metaKey || e.ctrlKey)) return;
+      if (
+        !r ||
+        modal ||
+        e.target.closest?.("dialog") ||
+        !(e.metaKey || e.ctrlKey)
+      )
+        return;
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         M("Quick search");
@@ -654,7 +811,7 @@ function App({ user }) {
   });
   function duplicate() {
     const next = { ...r, id: crypto.randomUUID(), name: r.name + " copy" };
-    update([...items, next]);
+    if (!place([...items, next], next, currentFolder?.id, r.id)) return;
     open(next);
   }
   function capture(name, value) {
@@ -680,9 +837,23 @@ function App({ user }) {
         {sync} <a href="/">Personal workspace</a>
       </center>
     );
-  const pairs = paramsFor(r).filter((x) => x.enabled);
-  const groups = [...new Set(items.map((i) => i.group))];
-  const filtered = items.filter(
+  const pathParams = pathParamsFor(r);
+  const paramCount =
+    pathParams.length + paramsFor(r).filter((x) => x.enabled).length;
+  const nodes = entries(layout);
+  const currentPath = nodes.find((e) => e.id === r.id)?.parents || [];
+  const currentFolder = currentPath.at(-1);
+  const inherited = resolvePolicy(currentPath, policies);
+  const scopeEntry = nodes.find((e) => e.id === editingScope);
+  const rootId = currentPath[0]?.id;
+  const groups = layout.map((root) => root.name);
+  const paths = new Map(
+    nodes
+      .filter((e) => typeof e.node === "string")
+      .map((e) => [e.id, e.parents.map((p) => p.name).join(" / ")]),
+  );
+  const searchable = items.map((i) => ({ ...i, group: paths.get(i.id) }));
+  const filtered = searchable.filter(
     (i) => (!onlyStars || stars.includes(i.id)) && matches(i, filter),
   );
   const recent = history.filter((i) => matches(i, filter));
@@ -692,9 +863,25 @@ function App({ user }) {
       M("");
     } else M(name);
   }
-  const code = result?.[output.toLowerCase()] || "";
+  const code =
+    (output === "Body" && result?.hex) || result?.[output.toLowerCase()] || "";
   return (
     <>
+      {scopeEntry && (
+        <ScopeEditor
+          key={editingScope}
+          entry={scopeEntry}
+          policies={policies}
+          close={() => editScope(null)}
+          apply={(patch) => {
+            configure(editingScope, patch);
+            editScope(null);
+            toast(
+              "Settings applied. Save to keep references and ordinary variables.",
+            );
+          }}
+        />
+      )}
       <header>
         <b className="brand">
           <i>
@@ -721,8 +908,10 @@ function App({ user }) {
           onClick={() => M("Quick search")}
         >
           <Search />
-          <span>Ctrl K</span>
+          <span>Search workspace</span>
+          <kbd>Ctrl K</kbd>
         </button>
+        <span className="grow" />
         <small className="sync">{shared ? sync : "Local session"}</small>
         <button
           aria-label="Tools"
@@ -740,14 +929,6 @@ function App({ user }) {
           </span>
         </button>
         <button
-          title="Variables and environments"
-          onClick={() => M("Variables")}
-        >
-          <Globe />
-          {env}
-          <ChevronDown />
-        </button>
-        <button
           className="account"
           aria-label={user ? "Account" : "Log in / Register"}
           onClick={() => M("Account")}
@@ -759,7 +940,18 @@ function App({ user }) {
           Share
         </button>
       </header>
-      <main>
+      <main className={hiddenSidebar ? "sidebarHidden" : ""}>
+        <ActivityRail
+          hidden={hiddenSidebar}
+          section={section}
+          choose={choose}
+          browse={(name) => {
+            if (section === name) hideSidebar(!hiddenSidebar);
+            else hideSidebar(false);
+            S(name);
+            F("");
+          }}
+        />
         <aside className={mobile ? "show" : ""}>
           <div className="switch">
             {["Collections", "History"].map((s, j) => (
@@ -832,14 +1024,45 @@ function App({ user }) {
             {section === "History" ? (
               recent.length ? (
                 recent.map((i, j) => (
-                  <button
-                    key={j}
-                    disabled={!items.some((item) => item.id === i.id)}
-                    onClick={() => open(i)}
-                  >
-                    <em className={i.method}>{i.method}</em>
-                    {i.name} · {i.status}
-                  </button>
+                  <div className="historyRow" key={j}>
+                    <button
+                      disabled={!items.some((item) => item.id === i.id)}
+                      onClick={() => open(i)}
+                    >
+                      <em className={i.method}>{i.method}</em>
+                      <span>
+                        {i.name}
+                        <small>
+                          {i.status} · {i.time} ms
+                        </small>
+                      </span>
+                    </button>
+                    {!view && !items.includes(i.template) && (
+                      <button
+                        title="Restore sent template as a new request"
+                        disabled={saving}
+                        aria-label={"Restore copy of " + i.name}
+                        onClick={() => {
+                          const restored = {
+                            ...i.template,
+                            id: crypto.randomUUID(),
+                            name: i.name + " (history)",
+                          };
+                          update([...items, restored]);
+                          open(restored);
+                          S("Collections");
+                          F("");
+                          filterStars(false);
+                          C([]);
+                          toast(
+                            "Restored template. Review variables and authorization before sending.",
+                          );
+                        }}
+                      >
+                        <CopyPlus />
+                      </button>
+                    )}
+                  </div>
                 ))
               ) : (
                 <p>
@@ -855,61 +1078,28 @@ function App({ user }) {
                   : "No matching requests."}
               </p>
             ) : (
-              groups.map((g) => {
-                const list = filtered.filter((i) => i.group === g);
-                const closed = collapsed.includes(g) && !filter && !onlyStars;
-                return (
-                  list.length > 0 && (
-                    <section key={g}>
-                      <div className="folder">
-                        <button
-                          onClick={() =>
-                            C(
-                              closed
-                                ? collapsed.filter((x) => x !== g)
-                                : [...collapsed, g],
-                            )
-                          }
-                        >
-                          {closed ? <ChevronRight /> : <ChevronDown />}
-                          <FolderOpen />
-                          {g}
-                          <small>{list.length}</small>
-                        </button>
-                        {!view && (
-                          <button title="Add request" onClick={() => add(g)}>
-                            <Plus />
-                          </button>
-                        )}
-                      </div>
-                      {!closed &&
-                        list.map((i) => (
-                          <div className="requestRow" key={i.id}>
-                            <button
-                              className={"entry " + (i === r ? "selected" : "")}
-                              onClick={() => open(i)}
-                            >
-                              <em className={i.method}>{i.method}</em>
-                              <span>{i.name}</span>
-                            </button>
-                            <button
-                              className="pin"
-                              aria-label={"Favorite " + i.name}
-                              aria-pressed={stars.includes(i.id)}
-                              onClick={() => toggleStar(i.id)}
-                            >
-                              <Star
-                                fill={
-                                  stars.includes(i.id) ? "currentColor" : "none"
-                                }
-                              />
-                            </button>
-                          </div>
-                        ))}
-                    </section>
-                  )
-                );
-              })
+              <CollectionTree
+                {...{
+                  doc,
+                  nodes,
+                  r,
+                  filtered,
+                  collapsed,
+                  stars,
+                  toggleStar,
+                  add,
+                  open,
+                  toast,
+                }}
+                searching={!!filter || onlyStars}
+                readOnly={view || saving}
+                collapse={C}
+                configure={editScope}
+                commit={(next) => {
+                  if (!approveMove(next)) return false;
+                  update(next.items, next.layout);
+                }}
+              />
             )}
           </div>
           <footer>
@@ -932,14 +1122,75 @@ function App({ user }) {
             </button>
           </footer>
         </aside>
-        <article>
-          <RequestTabs
-            {...{ items, r, tabs, setTabs, open, add, view, duplicate }}
-            docs={() => M("Documentation")}
-          />
+        <article
+          className={expanded ? "responseOnly" : split ? "splitResponse" : ""}
+        >
+          <div className="workTabs">
+            <RequestTabs
+              savedItems={savedItems.current}
+              {...{ items, r, tabs, setTabs, open, view, duplicate }}
+              add={(group) => add(group, currentFolder?.id)}
+              docs={() => M("Documentation")}
+            />
+            <div className="envPicker">
+              <button
+                title="Variables and environments"
+                aria-label="Manage environments"
+                onClick={() => M("Variables")}
+              >
+                <Globe />
+              </button>
+              <select
+                aria-label="Active environment"
+                value={env}
+                onChange={(e) => {
+                  E(e.target.value);
+                  try {
+                    localStorage.setItem(varKey + ":env", e.target.value);
+                  } catch {
+                    toast("Environment selected for this tab only");
+                  }
+                }}
+              >
+                {[
+                  ...new Set([
+                    env,
+                    "Local",
+                    "Development",
+                    "Staging",
+                    "Production",
+                    ...rows
+                      .filter((row) => row.scope === "Environment")
+                      .map((row) => row.target),
+                  ]),
+                ].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <div className="crumb">
             <FolderOpen />
-            {r.group}
+            <button
+              className="locationButton"
+              title={currentPath.map((p) => p.name).join(" / ")}
+              aria-label="Move or copy request"
+              disabled={view || saving}
+              onClick={() => M("Move or copy request")}
+            >
+              <span>{currentPath.map((p) => p.name).join(" / ")}</span>
+              {!view && <ChevronDown />}
+            </button>
+            {currentFolder && (
+              <button
+                className="scopeShortcut"
+                title="Edit parent authorization and variables"
+                aria-label="Parent settings"
+                onClick={() => editScope(currentFolder.id)}
+              >
+                <Settings2 />
+              </button>
+            )}
             <ChevronRight />
             <input
               aria-label="Request name"
@@ -1000,23 +1251,35 @@ function App({ user }) {
                   <option key={m}>{m}</option>
                 ))}
               </select>
-              <input
-                aria-label="Request URL"
-                autoComplete="off"
-                list="relay-vars"
-                value={r.url}
-                readOnly={view}
-                placeholder="Enter an API URL"
-                onKeyDown={(e) =>
-                  e.key === "Enter" && !e.ctrlKey && !e.metaKey && send(r)
-                }
-                onChange={(e) =>
-                  change({ url: e.target.value, params: undefined })
-                }
-              />
+              <UrlEditor
+                {...{ r, env, rows, policies }}
+                path={currentPath}
+                manage={({ scope, target }) => {
+                  if (scope === "Folder") return editScope(target);
+                  if (scope === "Vault") return M("Vault");
+                  selectVariableScope(
+                    scope === "Unresolved" ? "Global" : scope,
+                  );
+                  M("Variables");
+                }}
+              >
+                <input
+                  aria-label="Request URL"
+                  autoComplete="off"
+                  list="relay-vars"
+                  value={r.url}
+                  readOnly={view}
+                  placeholder="Enter an API URL"
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && !e.ctrlKey && !e.metaKey && send(r)
+                  }
+                  onChange={(e) => change(editUrl(r, e.target.value))}
+                />
+              </UrlEditor>
               <datalist id="relay-vars">
                 {[
                   ...Object.keys(selectRows(rows, r.group, env)),
+                  ...Object.keys(inherited.folder),
                   ...Object.keys(dynamic),
                 ].map((k) => (
                   <option
@@ -1036,7 +1299,9 @@ function App({ user }) {
           </div>
           <div className="tools">
             <References
+              folder={inherited.folder}
               r={r}
+              pathParams={pathParams}
               rows={rows}
               env={env}
               open={() => M("Variables")}
@@ -1060,28 +1325,35 @@ function App({ user }) {
           <div className="tabs">
             {[
               "Params",
+              "Auth",
               "Headers",
               "Body",
-              "Auth",
-              "Tests",
               "Scripts",
+              "Tests",
               "Notes",
             ].map((s) => (
               <button
                 key={s}
+                aria-pressed={tab === s}
                 className={tab === s ? "active" : ""}
                 onClick={() => T(s)}
               >
                 {s}
-                {s === "Params" && pairs.length > 0 && (
-                  <small>{pairs.length}</small>
+                {s === "Params" && paramCount > 0 && (
+                  <small>{paramCount}</small>
+                )}
+                {s === "Headers" && r.headers.trim() && (
+                  <small>{headerRows(r).filter((h) => h.enabled).length}</small>
                 )}
               </button>
             ))}
           </div>
-          <div className="editor">
+          <div
+            className="editor"
+            style={editorHeight ? { height: editorHeight } : undefined}
+          >
             {tab === "Params" ? (
-              <Params key={r.id} {...{ r, view, change }} />
+              <Params key={r.id} {...{ r, view, change, pathParams }} />
             ) : ["Body", "Headers"].includes(tab) ? (
               <BodyEditor
                 key={r.id + tab}
@@ -1096,13 +1368,31 @@ function App({ user }) {
                 <button className="outline" onClick={() => M("OAuth 2.0")}>
                   OAuth 2.0 · PKCE
                 </button>
+                {currentPath.length > 1 && (
+                  <div className="scopePath">
+                    {currentPath.slice(1).map((p) => (
+                      <button
+                        className="outline"
+                        key={p.id}
+                        onClick={() => editScope(p.id)}
+                      >
+                        {p.name} · Settings
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <AuthEditor
                   key={r.id}
-                  auth={auth[r.id]}
-                  setAuth={(value) => A((prev) => ({ ...prev, [r.id]: value }))}
-                  collectionAuth={collectionAuth[r.group]}
-                  setCollectionAuth={(value) =>
-                    CA((prev) => ({ ...prev, [r.group]: value }))
+                  auth={policies[r.id]?.auth}
+                  setAuth={(auth) => configure(r.id, { auth })}
+                  collectionAuth={policies[rootId]?.auth}
+                  setCollectionAuth={(auth) => configure(rootId, { auth })}
+                  parentAuth={inherited.auth}
+                  parentName={inherited.source}
+                  editParent={
+                    currentPath.length > 1
+                      ? () => editScope(currentFolder.id)
+                      : undefined
                   }
                   group={r.group}
                 />
@@ -1122,6 +1412,9 @@ function App({ user }) {
               </>
             )}
           </div>
+          {!expanded && (
+            <PaneDivider height={editorHeight} resize={resizeEditor} />
+          )}
           <div className="response">
             <div className="row">
               <strong>
@@ -1144,11 +1437,36 @@ function App({ user }) {
                   </small>
                 </>
               )}
+              <button
+                title="Clear response"
+                aria-label="Clear response"
+                disabled={!result || busy}
+                onClick={() => {
+                  R((prev) => {
+                    const next = { ...prev };
+                    delete next[r.id];
+                    return next;
+                  });
+                  Q(null);
+                  O("Body");
+                  expandPane(false);
+                }}
+              >
+                <Eraser />
+              </button>
+              <button
+                title={expanded ? "Restore editor" : "Expand response"}
+                aria-label={expanded ? "Restore editor" : "Expand response"}
+                onClick={() => expandPane(!expanded)}
+              >
+                {expanded ? <Minimize2 /> : <Maximize2 />}
+              </button>
             </div>
             <div className="tabs">
               {["Body", "Tree", "Headers", "Raw", "Test"].map((s) => (
                 <button
                   key={s}
+                  aria-pressed={output === s}
                   className={output === s ? "active" : ""}
                   onClick={() => O(s)}
                 >
@@ -1184,6 +1502,29 @@ function App({ user }) {
             )}
             {output === "Tree" && result && !result.error && !busy ? (
               <JsonExplorer key={r.id} raw={result.raw} copy={copy} />
+            ) : output === "Headers" && result?.headers && !busy ? (
+              <ResponseHeaders
+                text={result.headers}
+                query={query}
+                copy={copy}
+              />
+            ) : output === "Body" && result?.hex && !busy ? (
+              <div className="binaryPreview">
+                <strong>
+                  Binary response · Hex preview · {Math.min(512, result.size)}{" "}
+                  of {result.size} bytes
+                </strong>
+                <pre>
+                  {result.hex
+                    .split("\n")
+                    .filter(
+                      (line) =>
+                        !query ||
+                        line.toLowerCase().includes(query.toLowerCase()),
+                    )
+                    .join("\n")}
+                </pre>
+              </div>
             ) : (
               <div className={"code " + (wrap ? "wrapped" : "")}>
                 {busy
@@ -1227,7 +1568,44 @@ function App({ user }) {
             )}
           </div>
         </article>
+        <nav className="utilityRail" aria-label="Request shortcuts">
+          <button
+            title="View variables"
+            aria-label="View variables"
+            onClick={() => M("Variables")}
+          >
+            <VarIcon />
+          </button>
+          <button
+            title="Code snippets"
+            aria-label="Code snippets"
+            onClick={() => M("cURL")}
+          >
+            <CodeXml />
+          </button>
+          <button
+            title="Request documentation"
+            aria-label="Request documentation"
+            onClick={() => M("Documentation")}
+          >
+            <FileText />
+          </button>
+          <button
+            title="Configure request"
+            aria-label="Configure request"
+            onClick={() => M("Request settings")}
+          >
+            <SlidersHorizontal />
+          </button>
+        </nav>
       </main>
+      <StatusBar
+        hidden={hiddenSidebar}
+        toggle={() => hideSidebar(!hiddenSidebar)}
+        split={split}
+        changeLayout={() => splitPane(!split)}
+        {...{ choose, busy, shared, sync, dirty, history, open, items }}
+      />
       {modal && (
         <div
           className="overlay"
@@ -1266,9 +1644,46 @@ function App({ user }) {
                 <X />
               </button>
             </div>
-            {modal === "Quick search" ? (
+            {modal === "Move or copy request" ? (
+              <RequestLocation
+                r={r}
+                groups={groups}
+                folders={nodes.filter((e) => e.depth && e.node.children)}
+                currentId={currentPath.length > 1 ? currentFolder.id : ""}
+                submit={(name, group, duplicate, folderId) => {
+                  if (view || saving) return;
+                  const next = {
+                    ...r,
+                    name,
+                    group,
+                    id: duplicate ? crypto.randomUUID() : r.id,
+                  };
+                  const target =
+                    folderId || layout.find((root) => root.name === group)?.id;
+                  if (
+                    !place(
+                      duplicate
+                        ? [...items, next]
+                        : items.map((i) => (i === r ? next : i)),
+                      next,
+                      !duplicate && currentFolder?.id === target
+                        ? undefined
+                        : target,
+                      duplicate ? r.id : undefined,
+                    )
+                  )
+                    return;
+                  S("Collections");
+                  F("");
+                  filterStars(false);
+                  open(next);
+                  M("");
+                }}
+              />
+            ) : modal === "Quick search" ? (
               <Jump
-                {...{ items, stars, open, choose }}
+                items={searchable}
+                {...{ stars, open, choose }}
                 close={() => M("")}
                 tools={[
                   ...workTools,
@@ -1373,7 +1788,7 @@ function App({ user }) {
             ) : modal === "OAuth 2.0" ? (
               <OAuthTool
                 onToken={(token) => {
-                  A((prev) => ({ ...prev, [r.id]: { type: "bearer", token } }));
+                  configure(r.id, { auth: { type: "bearer", token } });
                   T("Auth");
                   M("");
                   toast("Bearer token applied for this session");
@@ -1411,8 +1826,15 @@ function App({ user }) {
               <Monitor {...{ monitor, r }} />
             ) : modal === "Request settings" ? (
               <Options
-                settings={settings}
-                update={Settings}
+                settings={requestSettings(r, settings)}
+                custom={!!r.httpOptions}
+                view={view}
+                override={(httpOptions) => change({ httpOptions })}
+                update={
+                  r.httpOptions
+                    ? (httpOptions) => change({ httpOptions })
+                    : Settings
+                }
                 result={result}
                 examples={examples[r.id] || []}
                 setExamples={(next) => Examples({ ...examples, [r.id]: next })}
@@ -1465,6 +1887,7 @@ function App({ user }) {
               <Account user={user} dialog />
             ) : modal === "Variables" ? (
               <Variables
+                initialScope={variableScope}
                 rows={rows}
                 group={r.group}
                 groups={groups}

@@ -1,5 +1,6 @@
 import { fieldRows, graphFields } from "./body.js";
 import { protectedKey } from "./variables.js";
+import { pathTemplate } from "./path-params.js";
 
 export const languages = [
   "cURL",
@@ -120,7 +121,14 @@ function template(r) {
           : "application/json",
     ]);
   }
-  return { url: address(r.url), method, mode, headers, fields, text };
+  return {
+    url: address(pathTemplate(r, safeValue)),
+    method,
+    mode,
+    headers,
+    fields,
+    text,
+  };
 }
 function curlSample({ method, url, mode, headers, fields, text }) {
   const args = [

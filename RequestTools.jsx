@@ -9,28 +9,12 @@ import {
   FileText,
 } from "lucide-react";
 import "./request-tools.css";
-export function paramsFor(r) {
-  if (Array.isArray(r.params)) return r.params;
-  return [
-    ...new URLSearchParams(r.url.split("#")[0].split("?").slice(1).join("?")),
-  ].map(([key, value]) => ({ key, value, enabled: true, description: "" }));
-}
-export function Params({ r, view, change }) {
+import { paramsFor, editQuery } from "./query-params.js";
+export function Params({ r, view, change, pathParams }) {
   const pairs = paramsFor(r);
   const [bulk, B] = useState(null);
   function update(next) {
-    const start = r.url.split(/[?#]/)[0];
-    const hash = r.url.includes("#") ? r.url.slice(r.url.indexOf("#")) : "";
-    const q = new URLSearchParams(
-      next
-        .filter((p) => p.enabled && (p.key || p.value))
-        .map((p) => [p.key, p.value]),
-    )
-      .toString()
-      .replaceAll("%7B", "{")
-      .replaceAll("%7D", "}")
-      .replaceAll("%24", "$");
-    change({ url: start + (q ? "?" + q : "") + hash, params: next });
+    change(editQuery(r, next));
   }
   function edit(j, props) {
     const next = [...pairs];
@@ -46,6 +30,41 @@ export function Params({ r, view, change }) {
   }
   return (
     <div className="paramsEditor">
+      {pathParams.length > 0 && (
+        <>
+          <h4>Path parameters</h4>
+          <div className="parameterTable pathTable">
+            <div>
+              <b>Key</b>
+              <b>Value</b>
+              <b>Description</b>
+            </div>
+            {pathParams.map((p) => (
+              <div key={p.key}>
+                <code title={":" + p.key}>:{p.key}</code>
+                {["value", "description"].map((field) => (
+                  <input
+                    key={field}
+                    aria-label={"Path parameter " + p.key + " " + field}
+                    placeholder={field === "value" ? "Required" : "Optional"}
+                    readOnly={view}
+                    value={p[field]}
+                    onChange={(e) =>
+                      change({
+                        pathParams: pathParams.map((row) =>
+                          row.key === p.key
+                            ? { ...row, [field]: e.target.value }
+                            : row,
+                        ),
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <div className="row">
         <h4>Query parameters</h4>
         <span className="grow" />
@@ -151,10 +170,16 @@ export function Params({ r, view, change }) {
           ))}
         </div>
       )}
+      {!view && !pathParams.length && !pairs.length && bulk === null && (
+        <small className="pathHint">
+          Add a path parameter with a URL like <code>/users/:id</code>.
+        </small>
+      )}
     </div>
   );
 }
 export function RequestTabs({
+  savedItems,
   items,
   r,
   tabs,
@@ -178,6 +203,13 @@ export function RequestTabs({
               <button title={i.name} onClick={() => open(i)}>
                 <em className={i.method}>{i.method}</em>
                 <span>{i.name}</span>
+                {!savedItems.includes(i) && (
+                  <span
+                    className="unsavedDot"
+                    aria-label="Unsaved request"
+                    title="Unsaved request"
+                  />
+                )}
               </button>
               {ids.length > 1 && (
                 <button
@@ -230,13 +262,11 @@ export function ResponseTools({ result, query, Q, wrap, W }) {
       </button>
       <button
         title="Download response"
-        disabled={!result?.raw}
+        disabled={!result?.file?.size}
         onClick={() => {
           const a = document.createElement("a");
-          a.href = URL.createObjectURL(
-            new Blob([result.raw], { type: "text/plain" }),
-          );
-          a.download = "response.txt";
+          a.href = URL.createObjectURL(result.file);
+          a.download = result.filename;
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         }}

@@ -1,6 +1,10 @@
 import React from "react";
+import { timeouts } from "./request-fields.js";
 export function Options({
   settings,
+  custom,
+  override,
+  view,
   update,
   result,
   examples,
@@ -10,16 +14,31 @@ export function Options({
 }) {
   return (
     <>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={custom}
+          disabled={view}
+          onChange={(e) => override(e.target.checked ? settings : undefined)}
+        />
+        Use request-specific settings
+      </label>
+      <p>
+        {custom
+          ? "Save the workspace to keep these options with this request."
+          : "These session defaults apply to requests without overrides."}
+      </p>
       <div className="row varOptions">
         <label>
           Timeout{" "}
           <select
+            disabled={view && custom}
             value={settings.timeout}
             onChange={(e) =>
               update({ ...settings, timeout: Number(e.target.value) })
             }
           >
-            {[5, 10, 30, 60, 120].map((n) => (
+            {timeouts.map((n) => (
               <option value={n} key={n}>
                 {n} seconds
               </option>
@@ -29,6 +48,7 @@ export function Options({
         <label>
           <input
             type="checkbox"
+            disabled={view && custom}
             checked={settings.redirect}
             onChange={(e) =>
               update({ ...settings, redirect: e.target.checked })

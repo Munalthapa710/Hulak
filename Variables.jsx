@@ -8,6 +8,7 @@ import {
   dynamic,
 } from "./variables";
 export function Variables({
+  initialScope = "Global",
   rows,
   env,
   group,
@@ -17,7 +18,7 @@ export function Variables({
   onSave,
   saving,
 }) {
-  const [scope, S] = useState("Global"),
+  const [scope, S] = useState(initialScope),
     [collection, C] = useState(group),
     [environment, E] = useState(env),
     [list, L] = useState(rows),
@@ -219,16 +220,20 @@ export function Variables({
     </>
   );
 }
-export function References({ r, env, rows, open }) {
+export function References({ r, env, rows, open, pathParams, folder = {} }) {
   const refs = [
     ...new Set(
       Array.from(
-        [r.url, r.headers, r.body].join(" ").matchAll(/{{\s*([^{}]+?)\s*}}/g),
+        [r.url, r.headers, r.body, ...pathParams.map((p) => p.value)]
+          .join(" ")
+          .matchAll(/{{\s*([^{}]+?)\s*}}/g),
         (m) => m[1],
       ),
     ),
   ];
   const picked = selectRows(rows, r.group, env);
+  for (const key of Object.keys(folder))
+    if (picked[key]?.scope !== "Environment") picked[key] = { scope: "Folder" };
   return (
     <div className="references">
       <button onClick={open}>

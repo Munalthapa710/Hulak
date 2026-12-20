@@ -2,11 +2,19 @@
 
 Relay | API workspace
 
+See the [workflow audit](WORKFLOWS.md) for the local parity review, regression coverage and remaining gaps.
+
 ## Everyday shortcuts
 
 Press Ctrl+K or Cmd+K to find a request or tool. Use the arrow keys and Enter to open a result, or Escape to close. On a phone, open the collections drawer and select Quick search. Search accepts several terms in any order, such as `GET users`. Opening a result never sends the request.
 
-Star a request to put it first in quick search. Select the star beside Collections to show only favorites. Favorites are browser-local and scoped to your account and workspace. History filters the last 50 completed requests by method, name, URL, collection or status. Opening a history entry selects the current request. Clear history removes the list for this tab.
+Star a request to put it first in quick search. Select the star beside Collections to show only favorites. Favorites are browser-local and scoped to your account and workspace. History filters the last 50 completed requests by method, name, URL, collection or status. Opening a history entry selects the current request. When a draft has changed or been deleted, use the copy icon beside the entry to restore the earlier template as a new unsent request. History stays in this tab and can include literal request data. Clear history removes the list.
+
+Use the collection name above the URL to move, rename or copy a request. An orange dot marks an edited tab. Save writes the workspace. Choose an environment beside the request tabs. Use the globe or the mobile Envs button to manage variables. Check inherited authorization and variables when switching collections or environments.
+
+Use the checkboxes in Headers to temporarily exclude rows. Bulk edit changes enabled headers. Open Request settings and check **Use request-specific settings** to save a timeout and redirect choice for one request. The Desktop Agent and Vault still block redirects.
+
+Drag the divider between the editor and response, or focus it and use the arrow keys. Double-click or press Enter to reset. Expand the response for more room. Use Headers to filter and copy response header values. Binary responses show up to 512 bytes in hex. Download saves the bytes provided by Fetch within the 2 MB cap. Vault downloads contain only the redacted text. Clear response leaves the saved request and its history intact.
 
 After sending a JSON request, select Tree in the response panel. Open objects or arrays, filter keys at the current level and copy a value or its JSON Pointer, such as `/data/0/name`. The pointer uses RFC 6901 escaping. It differs from the dot-and-bracket syntax in assertions.
 
@@ -28,6 +36,30 @@ GitHub Actions runs npm ci, npm run verify and the two-browser test on main push
 
 ## Using Relay
 
+With existing dependencies, run `npm run dev -- --host localhost --port 43828 --strictPort` and open `http://localhost:43828/`. Send **List users** to see three demo users. Vite runs the same-origin demo handler. Other hosted API routes are unavailable locally. Browser saves belong to the exact hostname and port.
+
+### Organize collections
+
+Use the three-dot menu beside a collection or folder to create a folder. You can rename folders and remove empty ones. Drag a row onto a folder or collection to move it inside, or drop near a row’s top or bottom edge to reorder. Clear search before dragging. Moving a folder carries its contents. Moving between collections changes which collection variables and inherited authorization apply.
+
+Focus a row and use Alt + Up or Down to reorder siblings, Alt + Right to nest under the preceding folder and Alt + Left to move out one level. The menu also offers move controls for keyboard and touch. The runner follows tree order. Folders can nest up to 32 levels.
+
+**Save** writes the new browser workspace separately and retains the legacy data. Existing collection names containing slashes stay intact to preserve their scopes. Relay does not infer a folder hierarchy from an old flattened name.
+
+### Folder authorization and variables
+
+Open **Folder settings** from the three-dot menu or use **Parent settings** beside a request’s breadcrumb. Select **Apply settings**, then **Save**. The Auth tab also links to each folder. Workspaces store these policies locally by ID. They do not sync with team members. The closest explicit auth setting wins, starting at the request and walking out to the collection. **No Auth** stops automatic credentials. Headers you set by hand still apply.
+
+Save keeps references such as `{{dummyToken}}`, API key names, placement and No Auth. Literal credentials and secret folder values expire on reload. Re-enter missing values before sending. Mark sensitive variables **Secret**. Review resolved destinations after moves. A copied request needs its own literal credentials.
+
+The [Postman v2.1 schema](https://schema.postman.com/collection/json/v2.1.0/draft-07/collection.json) supports folder variable lists. [Postman’s scope guide](https://learning.postman.com/docs/use/send-requests/variables/variables/) does not define a separate folder tier. Relay resolves global, collection, outer through inner folder, environment, dataset and script-local values in that order. Disabled rows fall through. Scripts see folder values through `pm.variables`. Explicit `pm.collectionVariables` continues to address the collection.
+
+The dark workbench provides workspace search, a collapsible sidebar, tab-level environment selection and request shortcuts. On wide screens use **Split panes** to show the response alongside the editor. **Console** opens recent completed requests without showing expanded URLs or headers. The on-device history still contains request templates.
+
+### Requests and variables
+
+Hover over a highlighted URL variable or tap it to inspect the resolved value and scope. With the cursor in the URL, press Alt + Down to inspect a variable and Escape to dismiss the card. Select **Variables in request** to open the relevant editor. Secret references stay masked. Inspecting a value leaves the URL template unchanged.
+
 1. Open Variables → Global → Add variable. Enter baseurl and https://relay-api-lab-7c26.vercel.app, then save. Send a GET request to {{baseurl}}/api/demo.
 2. Choose Collection to override baseurl for just that collection. Environment has highest priority. A local entry overrides the team entry in the same scope. Disabled values fall through. Reference nested variables in URLs, query values, header values, authorization and body fields.
 3. Choose Browser for device-only storage, Session for temporary secrets and Team for deliberate sharing in a team workspace. A session ends on reload. Never paste secrets in saved literal request fields. Only trusted members should edit shared requests. Review the destination before sending. Never share a secret through Team.
@@ -36,11 +68,17 @@ GitHub Actions runs npm ci, npm run verify and the two-browser test on main push
 
 Use Ctrl/Cmd + Enter to send, Ctrl/Cmd + S to save and Ctrl/Cmd + D to duplicate a request. The cURL button generates a Bash template. Review literal URLs and bodies before sharing. Imported cURL is parsed as text. Imported scripts remain disabled until explicitly approved.
 
+### Path parameters
+
+Enter `{{baseurl}}/users/:id?view=full` in the URL. Under **Params → Path parameters**, set `:id` to a value such as `42` or a variable such as `{{userId}}`. Relay fills every occurrence of the same key when you send. Enter unencoded text. For example, `a/b` becomes `a%2Fb` so it stays in one path segment. Empty values and the directory segments `.` and `..` stop the request.
+
+Only complete `:name` segments in the template are recognized. Use `%3A` for a literal leading colon. Removing the last occurrence of a key clears its value and description. These fields are saved with the request and visible in shared workspaces. Postman v2.1 imports and exports carry ordinary path values in `url.variable`. Keep secrets out of URLs. Vault references are blocked.
+
 ## Research and scope
 
 - [Variable scopes](https://learning.postman.com/docs/use/send-requests/variables/variables/) and [dynamic variables](https://learning.postman.com/latest-v-12/docs/tests-and-scripts/write-scripts/variables-list). Relay supports {{$guid}}, {{$randomUUID}}, {{$isoTimestamp}}, {{$timestamp}} and {{$randomInt}}.
-- [Request data](https://learning.postman.com/docs/use/send-requests/create-requests/parameters/) and [authorization](https://learning.postman.com/docs/use/send-requests/authorization/authorization-types/). Files and authorization settings remain in memory. Browser CORS restrictions apply.
-- [Postman v2.1](https://learning.postman.com/docs/getting-started/importing-and-exporting/exporting-data) subset and [OpenAPI 3 JSON](https://spec.openapis.org/oas/v3.1.1.html) import. Remote references and YAML are unsupported. Postman nested folders flatten to groups. Root collection variables import locally except recognized secrets. Export excludes variable values, file contents, auth settings and custom assertions.
+- [Request data](https://learning.postman.com/docs/use/send-requests/create-requests/parameters/) and [authorization](https://learning.postman.com/docs/use/send-requests/authorization/authorization-types/). Files and literal authorization credentials remain in memory. Browser CORS restrictions apply.
+- [Postman v2.1](https://learning.postman.com/docs/getting-started/importing-and-exporting/exporting-data) subset and [OpenAPI 3 JSON](https://spec.openapis.org/oas/v3.1.1.html) import. Remote references and YAML are unsupported. Postman folders preserve nesting, empty folders and mixed request order. Relay exports one wrapper collection with a folder per collection. The `_relayLayout` marker lets Relay unwrap its own export on reimport. Root collection variables import locally except recognized secrets. Export includes ordinary folder variables, eligible imported collection variables and supported auth references. Secret values, literal auth credentials, files and custom assertions are excluded. Review ordinary values before sharing. Basic, bearer, API key and No Auth are supported. Unsupported imported auth and custom authorization export are rejected.
 - [Collection runs](https://learning.postman.com/docs/tests-and-scripts/run-tests/run-tests-manually/), [response checks](https://learning.postman.com/docs/tests-and-scripts/write-scripts/test-examples) and [examples](https://learning.postman.com/docs/use/send-requests/response-data/examples) informed the runner and response tools.
 
 ## Advanced tools

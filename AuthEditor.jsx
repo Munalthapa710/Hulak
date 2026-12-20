@@ -9,18 +9,21 @@ export function AuthEditor({
   collectionAuth,
   setCollectionAuth,
   group,
+  parentAuth = collectionAuth,
+  parentName = group,
+  single = false,
+  root = false,
+  editParent,
 }) {
   const [collection, chooseCollection] = useState(false);
   const value = collection ? collectionAuth : auth;
   const settings =
     typeof value === "string"
       ? { type: "custom", value }
-      : value || { type: collection ? "none" : "inherit" };
+      : value || { type: collection || root ? "none" : "inherit" };
   const update = collection ? setCollectionAuth : setAuth;
   const inherited =
-    typeof collectionAuth === "string"
-      ? "custom"
-      : collectionAuth?.type || "none";
+    typeof parentAuth === "string" ? "custom" : parentAuth?.type || "none";
 
   function field(key, label, placeholder, secret = true) {
     return (
@@ -41,27 +44,29 @@ export function AuthEditor({
   return (
     <div className="auth-editor">
       <div className="auth-toolbar">
-        <div className="switch" role="group" aria-label="Authorization scope">
-          <button
-            type="button"
-            aria-pressed={!collection}
-            className={!collection ? "on" : ""}
-            onClick={() => chooseCollection(false)}
-          >
-            Request
-          </button>
-          <button
-            type="button"
-            aria-pressed={collection}
-            className={collection ? "on" : ""}
-            onClick={() => chooseCollection(true)}
-          >
-            Collection
-          </button>
-        </div>
+        {!single && (
+          <div className="switch" role="group" aria-label="Authorization scope">
+            <button
+              type="button"
+              aria-pressed={!collection}
+              className={!collection ? "on" : ""}
+              onClick={() => chooseCollection(false)}
+            >
+              Request
+            </button>
+            <button
+              type="button"
+              aria-pressed={collection}
+              className={collection ? "on" : ""}
+              onClick={() => chooseCollection(true)}
+            >
+              Collection
+            </button>
+          </div>
+        )}
         <small>
           <LockKeyhole />
-          Session only · cleared on reload
+          Save keeps references only · literals expire on reload
         </small>
       </div>
       <div className="auth-fields">
@@ -73,7 +78,7 @@ export function AuthEditor({
             onChange={(e) => update({ type: e.target.value })}
           >
             {Object.entries(authTypes)
-              .filter(([type]) => !collection || type !== "inherit")
+              .filter(([type]) => (!collection && !root) || type !== "inherit")
               .map(([type, label]) => (
                 <option key={type} value={type}>
                   {label}
@@ -84,15 +89,25 @@ export function AuthEditor({
         {settings.type === "inherit" && (
           <div className="auth-inherit">
             <span>
-              {group} · {authTypes[inherited]}
+              {parentName} · {authTypes[inherited]}
             </span>
-            <button type="button" onClick={() => chooseCollection(true)}>
-              Edit collection auth
-            </button>
+            {!single && (
+              <button
+                type="button"
+                onClick={editParent || (() => chooseCollection(true))}
+              >
+                {editParent ? "Edit folder settings" : "Edit collection auth"}
+              </button>
+            )}
           </div>
         )}
         {settings.type === "none" && (
           <p>No automatic credentials. Manually entered headers still apply.</p>
+        )}
+        {settings.required?.some((k) => !settings[k]) && (
+          <p role="alert">
+            Session credentials missing. Re-enter the required fields to send.
+          </p>
         )}
         {settings.type === "basic" && (
           <>

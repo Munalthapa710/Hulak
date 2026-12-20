@@ -1,0 +1,137 @@
+.urlEditor {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  --url-pad: 10px;
+}
+.urlEditor .urlMirror,
+main .bar .url .urlEditor input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--url-pad);
+  font:
+    14px/normal "Segoe UI",
+    sans-serif;
+  letter-spacing: normal;
+  white-space: pre;
+  direction: ltr;
+}
+.urlEditor .urlMirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  align-content: center;
+  color: #f2f2f2;
+}
+.urlMirror mark {
+  color: #94bdff;
+  background: #2d3e55;
+  box-shadow: 0 0 0 1px #48638a;
+  border-radius: 3px;
+}
+.urlMirror mark.unresolved {
+  color: #ffa899;
+  background: #512a29;
+  box-shadow: 0 0 0 1px #864b48;
+}
+main .bar .url .urlEditor input {
+  position: relative;
+  display: block;
+  color: transparent;
+  caret-color: #fff;
+  background: none;
+}
+.urlEditor input::selection {
+  background: #5589cf77;
+  color: transparent;
+}
+.urlEditor input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.urlHint {
+  position: absolute;
+  z-index: 3;
+  width: min(340px, calc(100vw - 20px));
+  background: #212121;
+  border: 1px solid #383838;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 4px 14px #0003;
+  font-size: 12px;
+}
+#urlValueHint,
+.urlHintRow,
+.urlVariableList button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#urlValueHint {
+  padding: 8px;
+  border: 1px solid #686868;
+  border-radius: 5px;
+  color: #f5f5f5;
+  min-height: 34px;
+}
+#urlValueHint span,
+.urlVariableList span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.urlHintRow {
+  margin-top: 6px;
+}
+.urlHint button {
+  padding: 4px 2px;
+  color: #bebebe;
+  font-size: 12px;
+  gap: 6px;
+}
+.urlHint button:hover {
+  color: white;
+}
+.urlHint b {
+  width: 16px;
+  height: 16px;
+  justify-content: center;
+  color: #ffe595;
+  background: #815800;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.urlHint svg {
+  width: 14px;
+  height: 14px;
+}
+.urlVariableList {
+  max-height: min(180px, 26vh);
+  overflow: auto;
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.urlVariableList button {
+  width: 100%;
+  padding: 8px;
+}
+@media (max-width: 850px) {
+  .urlEditor {
+    --url-pad: 2px;
+  }
+  .urlHint button {
+    min-height: 40px;
+  }
+}
+@media (forced-colors: active) {
+  .urlMirror {
+    display: none;
+  }
+  main .bar .url .urlEditor input {
+    color: CanvasText;
+    caret-color: CanvasText;
+  }
+}

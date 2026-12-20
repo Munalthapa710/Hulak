@@ -363,6 +363,7 @@ export function create(data, network) {
   vars.toObject = () => ({
     ...globals.toObject(),
     ...collectionVariables.toObject(),
+    ...data.scopes?.Folder,
     ...environment.toObject(),
     ...data.extra,
     ...row.toObject(),

@@ -1,4 +1,5 @@
 import { checkRows } from "../variables.js";
+import { organize } from "../collections.js";
 import {
   check,
   endpoint,
@@ -134,6 +135,20 @@ export default endpoint(async (req, res) => {
       enabled,
     })),
   };
+  if (req.body.doc.layout !== undefined) {
+    try {
+      const normalized = organize(items, req.body.doc.layout);
+      nextDoc.layout = normalized.layout;
+      nextDoc.items = normalized.items;
+    } catch {
+      check(false, 400, "Invalid collection layout.");
+    }
+  } else if (old?.layout) {
+    // A legacy client saving request fields must not discard the folders.
+    const normalized = organize(items, old.layout);
+    nextDoc.layout = normalized.layout;
+    nextDoc.items = normalized.items;
+  }
   check(
     Buffer.byteLength(JSON.stringify(nextDoc)) <= 500000,
     413,

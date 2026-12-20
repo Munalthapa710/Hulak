@@ -1,0 +1,838 @@
+/* Desktop workbench and narrow touch layout. */
+body .dialog label.search {
+  flex-direction: row;
+  align-items: center;
+}
+body
+  .dialog
+  :is(
+    .relay-protocol input:read-only,
+    .relay-events,
+    .run-config input[type="number"],
+    .data-runner .run-config select,
+    .run-review pre,
+    .desktop-agent pre,
+    .desktop-agent ul,
+    .relay-spec textarea,
+    .perfMetrics div,
+    .relayPerf .perfTrack
+  ) {
+  background: var(--canvas);
+  color: var(--ink);
+  border-color: var(--border);
+}
+body
+  .dialog
+  :is(
+    .run-file,
+    .toolGrid button > svg:first-child,
+    .jump [aria-selected="true"]
+  ),
+body .pinFilter[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--accent);
+}
+body .graphql-fields :is(textarea, input),
+body .perfMetrics b {
+  color: var(--ink);
+}
+body .reviews .removed,
+body .relay-spec .spec-issues {
+  background: #422724;
+  color: var(--danger);
+}
+body .reviews .added {
+  background: #18382b;
+  color: var(--positive);
+}
+body .relay-spec .spec-issues p {
+  color: #ffce98;
+}
+body .relay-spec p[aria-live],
+body .relay-flow p.GET {
+  color: var(--positive);
+}
+body .relay-spec .spec-issues p.bad,
+body .relay-flow p.bad {
+  color: var(--danger);
+}
+@media (hover: none) {
+  main
+    .tree
+    .collectionNode:not(:hover, :focus-within)
+    button:not(:first-child, [aria-pressed="true"]) {
+    opacity: 1;
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+body {
+  --canvas: #212121;
+  --surface: #262626;
+  --raised: #303030;
+  --chosen: #3b3b3b;
+  --line: #373737;
+  --border: #535353;
+  --muted: #b2b2b2;
+  --ink: #f2f2f2;
+  --accent: #78aeff;
+  --indicator: #ff6c37;
+  --positive: #73d4a2;
+  --danger: #ff968b;
+  --top: 40px;
+  --bottom: 26px;
+  --side: clamp(262px, 21vw, 370px);
+  background: var(--canvas);
+  color: var(--ink);
+  font:
+    13px "Inter",
+    "Segoe UI",
+    sans-serif;
+}
+#root > header {
+  height: var(--top);
+  padding: 0 12px;
+  gap: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+header .brand {
+  font-size: 15px;
+  letter-spacing: -0.4px;
+  gap: 6px;
+  padding-right: 12px;
+}
+header .brand i {
+  width: 22px;
+  height: 22px;
+  background: var(--indicator);
+}
+header .brand svg {
+  width: 14px;
+  height: 14px;
+}
+header button {
+  padding: 5px 8px;
+}
+header .quickJump {
+  width: clamp(175px, 25vw, 410px);
+  height: 27px;
+  border-radius: 6px;
+  border-color: #414141;
+  background: var(--surface);
+  justify-content: center;
+  position: relative;
+}
+header .quickJump kbd {
+  position: absolute;
+  right: 7px;
+  font:
+    11px "Segoe UI",
+    sans-serif;
+  color: var(--muted);
+}
+#root header :is(.share, .account, .workBtn) {
+  font-size: 12px;
+  background: transparent;
+  color: var(--ink);
+  padding: 4px 9px;
+  border-radius: 5px;
+}
+#root header .share {
+  border: 1px solid var(--border);
+}
+#root header .account {
+  color: #ffac86;
+  background: #503123;
+}
+#root header .sync {
+  display: none;
+}
+#root header button:hover,
+button:hover,
+.on,
+.switch .on {
+  background: var(--chosen);
+  color: var(--ink);
+}
+body :focus-visible {
+  outline-color: var(--accent);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #a1a1a1;
+}
+input[type="checkbox"],
+.parameterTable input[type="checkbox"],
+.request-field input[type="checkbox"] {
+  accent-color: #d0d0d0;
+}
+option {
+  color: var(--ink);
+  background: var(--surface);
+}
+body :is(.primary, .primary:hover) {
+  background: #316fd1;
+  color: white;
+}
+body .primary:hover {
+  background: #265fb9;
+}
+body
+  :is(
+    .outline,
+    .search,
+    .editor > input,
+    textarea,
+    .dialog select,
+    .request-toolbar select,
+    .organizeDialog input,
+    .organizeDialog select
+  ) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: #525252;
+  border-radius: 5px;
+}
+body :is(.outline:hover, .search:focus-within) {
+  border-color: #858585;
+}
+main {
+  height: calc(100dvh - var(--top) - var(--bottom));
+}
+main > article {
+  min-width: 0;
+  background: var(--canvas);
+}
+.activityRail,
+.utilityRail {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  background: var(--surface);
+}
+.activityRail {
+  border-right: 1px solid var(--line);
+  justify-content: space-between;
+}
+.activityRail button,
+.utilityRail button {
+  font-size: 0;
+  gap: 0;
+  color: var(--muted);
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+.activityRail svg,
+.utilityRail svg {
+  width: 16px;
+  height: 16px;
+}
+.activityRail [aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--ink);
+}
+.utilityRail {
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  padding: 6px;
+}
+.utilityRail button {
+  padding: 8px;
+}
+main aside {
+  min-width: 0;
+  padding: 4px 9px 0;
+  gap: 5px;
+  background: var(--surface);
+}
+main aside .search {
+  height: 29px;
+  border-radius: 5px;
+  border-color: #414141;
+  padding: 5px 8px;
+}
+main aside > .row {
+  font-weight: 600;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+  font-size: 11px;
+  padding: 0 3px;
+}
+main aside > .row button {
+  padding: 5px 7px;
+}
+main aside footer {
+  font-size: 12px;
+  padding: 4px;
+  color: var(--muted);
+}
+main .tree .collectionNode {
+  border-radius: 5px;
+}
+main .tree .collectionNode:hover {
+  background: #303030;
+}
+main .tree .collectionNode button {
+  font-weight: 400;
+}
+main .tree .collectionNode .containerName span {
+  font-weight: 500;
+}
+main .tree .collectionNode .entry em {
+  font-size: 9px;
+  width: 36px;
+}
+main .tree .collectionNode .entry,
+main .tree .collectionNode .containerName {
+  color: #efefef;
+  box-shadow: none;
+  border-radius: 5px;
+}
+main .tree .collectionNode:has(.selected) {
+  background: var(--chosen);
+}
+main
+  .tree
+  .collectionNode
+  :is(.selected, .selected:hover, .entry:hover, .containerName:hover) {
+  background: transparent;
+}
+main .tree .collectionNode[data-drop="inside"] {
+  background: #24385a;
+}
+main .tree .collectionNode small {
+  color: var(--muted);
+  background: transparent;
+}
+.workTabs {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  background: var(--surface);
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.workTabs .requestTabs {
+  flex: 1;
+  padding: 0 5px;
+  border-bottom: 0;
+  min-height: 36px;
+  background: transparent;
+}
+.workTabs .requestTabs > button {
+  padding: 6px;
+  color: var(--muted);
+}
+.workTabs .tabScroll {
+  gap: 3px;
+}
+.workTabs .tabScroll > div {
+  height: 27px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.workTabs .tabScroll > div.current {
+  background: var(--chosen);
+  box-shadow: none;
+  color: var(--ink);
+}
+.workTabs .tabScroll > div button {
+  padding-block: 4px;
+}
+.workTabs .envPicker {
+  border: none;
+  border-radius: 0;
+  border-left: 1px solid var(--line);
+  padding: 0 6px;
+  min-width: 160px;
+  justify-content: space-between;
+  color: var(--muted);
+}
+.workTabs .envPicker select {
+  flex: 1;
+  max-width: 160px;
+}
+.workTabs .envPicker button {
+  order: 1;
+}
+main article > .crumb {
+  font-size: 13px;
+  gap: 5px;
+  height: 44px;
+}
+main .crumb input {
+  font-size: 14px;
+  color: var(--ink);
+}
+main .crumb > svg:first-child {
+  color: #57bfd9;
+}
+.crumb .scopeShortcut {
+  padding: 5px;
+}
+main .crumb button.outline {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+  padding: 5px 10px;
+}
+main .bar {
+  gap: 6px;
+}
+main .bar .url {
+  border-radius: 7px;
+  background: var(--canvas);
+  border: 1px solid #636363;
+  min-width: 0;
+  height: 41px;
+}
+main .bar .url input {
+  font:
+    14px "Segoe UI",
+    sans-serif;
+}
+main .bar .url select {
+  font-weight: 600;
+}
+main .bar .url:focus-within {
+  border-color: var(--accent);
+}
+main article .bar .primary {
+  height: 41px;
+  border-radius: 7px;
+  background: #397ce5;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 10px;
+}
+main article .bar .primary:hover {
+  background: #2f69c7;
+}
+main article > .tools {
+  padding-block: 3px;
+  font-size: 12px;
+}
+main .tools .references button:first-child {
+  background: transparent;
+  color: var(--muted);
+}
+main .tools .references .found {
+  background: #193c32;
+  color: var(--positive);
+}
+main .tools .references .missing {
+  background: #452d21;
+  color: #ffb38c;
+}
+main article > .tabs,
+main .response > .tabs {
+  height: 35px;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 0;
+}
+main article .tabs > button {
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--muted);
+  height: 27px;
+  padding: 4px 8px;
+  border: 0;
+  font-weight: 400;
+  gap: 6px;
+}
+main article .tabs > button.active,
+main .response .tabs > button.active {
+  background: #303030;
+  color: var(--ink);
+  font-weight: 500;
+  border-color: transparent;
+}
+main .tabs button small {
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+}
+main article > .tabs button:first-child small {
+  background: #38be7b;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  font-size: 0;
+}
+main .parameterTable {
+  border-radius: 1px;
+}
+main .parameterTable > div:first-child,
+main .request-field.labels,
+.headerResults thead th,
+.variableRow.head {
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+main .parameterTable b {
+  font-weight: 500;
+}
+main .parameterTable > div {
+  height: 31px;
+}
+main .parameterTable .muted input:not([type="checkbox"]) {
+  color: var(--muted);
+}
+main .paramsEditor h4 {
+  color: var(--muted);
+  font-weight: 500;
+  margin: 8px 0;
+}
+main .paramsEditor input {
+  color: #e2e2e2;
+}
+main .paneDivider {
+  background: linear-gradient(
+    transparent 4px,
+    var(--line) 4px 5px,
+    transparent 5px
+  );
+}
+main .paneDivider:after {
+  background: var(--border);
+}
+main .paneDivider:hover:after {
+  background: var(--accent);
+}
+main .response > .row {
+  height: 36px;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+main .response .code {
+  background: var(--canvas);
+  font-size: 13px;
+}
+main .response .badge,
+.badge {
+  color: #7addaa;
+  background: #143b29;
+  border-radius: 4px;
+}
+.GET,
+.str {
+  color: #76d5a5;
+}
+.POST {
+  color: #f6c861;
+}
+.PUT,
+.PATCH,
+.key {
+  color: #8dbbff;
+}
+.DELETE,
+.bad {
+  color: var(--danger);
+}
+.num {
+  color: #cba1ff;
+}
+.statusBar {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: var(--bottom);
+  padding: 0 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.statusBar button {
+  height: 100%;
+  font-size: 12px;
+  padding: 0 7px;
+  border-radius: 3px;
+  gap: 6px;
+}
+.statusBar svg {
+  width: 14px;
+  height: 14px;
+}
+.statusBar small {
+  margin-right: 8px;
+}
+.statusBar button span {
+  font-size: 11px;
+  background: var(--chosen);
+  padding: 0 5px;
+  border-radius: 5px;
+}
+.statusBar .mobileAction {
+  display: none;
+}
+.requestConsole {
+  padding: 16px;
+  width: min(740px, 95vw);
+  max-height: 65dvh;
+}
+.requestConsole p {
+  font-size: 13px;
+}
+.consoleItem {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: 50px 1fr auto auto;
+  text-align: left;
+  font-size: 12px;
+  padding: 12px 4px;
+}
+.consoleItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body .overlay {
+  background: #0008;
+  z-index: 8;
+}
+body .dialog,
+body dialog {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid #484848;
+  border-radius: 10px;
+  box-shadow: 0 12px 60px #0006;
+}
+body dialog::backdrop {
+  background: #0008;
+}
+body :is(.scopeEditor, .organizeDialog) p {
+  color: var(--muted);
+}
+body :is(.dialog, dialog, main) [role="alert"] {
+  color: var(--danger);
+}
+body
+  :is(
+    .docs code,
+    .relayPanel code,
+    .aiAnswer,
+    .selected,
+    .graphPick [aria-pressed="true"]
+  ) {
+  background: var(--chosen);
+  color: var(--ink);
+}
+body :is(.dialog, dialog, main) a {
+  color: var(--accent);
+}
+body [role="status"] {
+  background: var(--chosen);
+  color: var(--ink);
+  border: 1px solid #666;
+  z-index: 10;
+}
+@media (min-width: 851px) {
+  main {
+    grid-template-columns: var(--side) minmax(0, 1fr) 40px;
+    grid-template-rows: 37px minmax(0, 1fr);
+  }
+  main > .activityRail {
+    grid-area: 1/1;
+  }
+  main > aside {
+    grid-area: 2/1;
+  }
+  main > article {
+    grid-area: 1/2/3/3;
+  }
+  main > .utilityRail {
+    grid-area: 1/3/3/4;
+  }
+  main aside > .switch,
+  main.sidebarHidden aside {
+    display: none;
+  }
+  main.sidebarHidden {
+    grid-template-columns: 44px minmax(0, 1fr) 40px;
+  }
+  main.sidebarHidden .activityRail {
+    grid-row: 1/3;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  main .crumb,
+  main .bar,
+  main article .tabs,
+  main .editor,
+  main .response > .row {
+    padding-inline: 14px;
+  }
+  main .tree .collectionNode > button {
+    min-height: 31px;
+    padding-block: 3px;
+  }
+  .tree
+    .collectionNode:not(:hover, :focus-within)
+    button:not(:first-child, [aria-pressed="true"]) {
+    opacity: 0;
+  }
+}
+@media (min-width: 1180px) {
+  main article.splitResponse {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+  }
+  .splitResponse > .workTabs,
+  .splitResponse > .crumb,
+  .splitResponse > .bar {
+    grid-column: 1/-1;
+  }
+  .splitResponse > .tools,
+  .splitResponse > .tabs,
+  .splitResponse > .editor {
+    min-width: 0;
+    grid-column: 1;
+  }
+  .splitResponse > .editor {
+    height: auto !important;
+  }
+  .splitResponse > .paneDivider {
+    display: none;
+  }
+  .splitResponse > .response {
+    min-width: 0;
+    grid-column: 2;
+    grid-row: 4/7;
+    border-left: 1px solid var(--line);
+    margin-top: 8px;
+  }
+  .splitResponse .response > .row,
+  .splitResponse .tools {
+    overflow-x: auto;
+    gap: 5px;
+  }
+  .splitResponse .tabs {
+    gap: 3px;
+  }
+}
+@media (max-width: 1179px) {
+  .statusBar .layoutAction,
+  .utilityRail {
+    display: none;
+  }
+  main {
+    grid-template-columns: var(--side) minmax(0, 1fr);
+  }
+  main.sidebarHidden {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  header .quickJump kbd {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  body {
+    --bottom: 44px;
+    --top: 48px;
+  }
+  .activityRail,
+  .statusBar .desktopAction,
+  .statusBar small {
+    display: none;
+  }
+  .statusBar {
+    gap: 2px;
+    justify-content: space-evenly;
+    padding: 0 4px;
+  }
+  .statusBar .grow {
+    display: none;
+  }
+  .statusBar .mobileAction {
+    display: flex;
+  }
+  .statusBar button {
+    padding: 0 7px;
+  }
+  #root > header {
+    padding: 0 8px;
+    gap: 3px;
+  }
+  main aside.show {
+    inset: var(--top) auto var(--bottom) 0;
+    z-index: 4;
+    width: min(350px, 94vw);
+  }
+  .workTabs .envPicker {
+    min-width: 0;
+    padding: 0 2px;
+  }
+  .workTabs .envPicker select {
+    width: 86px;
+  }
+  main article > .tabs,
+  main .response > .tabs {
+    height: 44px;
+    gap: 3px;
+  }
+  main .response > .row {
+    height: 43px;
+  }
+  main article > .crumb {
+    height: 45px;
+    gap: 3px;
+  }
+  .workTabs button {
+    min-height: 40px;
+  }
+  .workTabs .tabScroll > div {
+    height: 40px;
+  }
+  main article .tabs button {
+    min-height: 38px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 550px) {
+  header .brand {
+    padding-right: 3px;
+  }
+  .workTabs .envPicker button {
+    display: none;
+  }
+  .workTabs .envPicker select {
+    width: 67px;
+    max-width: 67px;
+    padding: 0;
+  }
+  .workTabs .requestTabs > button {
+    padding-inline: 5px;
+  }
+  main .bar .primary {
+    padding-inline: 14px;
+  }
+  main article > .crumb .locationButton {
+    max-width: 24%;
+  }
+  .statusBar button {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .consoleItem {
+    grid-template-columns: 44px 1fr auto;
+  }
+  .consoleItem span:last-child {
+    display: none;
+  }
+}

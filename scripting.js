@@ -3,7 +3,14 @@ import { values, scopes } from "./variables.js";
 import { parse } from "./core.js";
 import { scriptBroker } from "./script-network.js";
 
-export function scriptContext(rows, group, env, extra = {}, iteration = {}) {
+export function scriptContext(
+  rows,
+  group,
+  env,
+  extra = {},
+  iteration = {},
+  folder = {},
+) {
   const scoped = Object.fromEntries(
     scopes.map((name) => [
       name,
@@ -34,7 +41,7 @@ export function scriptContext(rows, group, env, extra = {}, iteration = {}) {
     }
   return {
     ...iteration,
-    scopes: scoped,
+    scopes: { ...scoped, Folder: folder },
     extra,
     local: { ...state?.local },
     target,
@@ -80,6 +87,7 @@ export function applyScriptChanges(ctx, result) {
   return {
     ...ctx.scopes.Global,
     ...ctx.scopes.Collection,
+    ...ctx.scopes.Folder,
     ...ctx.scopes.Environment,
     ...ctx.extra,
     ...ctx.local,

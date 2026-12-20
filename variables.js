@@ -1,4 +1,5 @@
 import { fieldRows, graphFields } from "./body.js";
+import { pathTemplate } from "./path-params.js";
 export const scopes = ["Global", "Collection", "Environment"];
 export const protectedKey = (k) =>
   /token|pass(word|wd)?|secret|auth|cookie|api[-_]?key|private[-_]?key|credential/i.test(
@@ -112,7 +113,11 @@ export function curl(r) {
     "--request",
     quote(r.method),
     "--url",
-    quote(r.url),
+    quote(
+      pathTemplate(r, (key, value) =>
+        protectedKey(key) ? "[REDACTED]" : value,
+      ),
+    ),
   ];
   for (const line of r.headers.split("\n").filter((x) => x.trim())) {
     const k = line.split(":")[0];

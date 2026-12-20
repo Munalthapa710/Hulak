@@ -1,11 +1,13 @@
 import { chromium } from "playwright-core";
+import { readFile } from "node:fs/promises";
+import { make } from "./core.js";
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import demo from "./api/demo.js";
 import { auth, team, outbox } from "./fake.test.mjs";
 const { default: mocks } = await import("./api/mocks.js");
 const { default: mock } = await import("./api/mock.js");
 const { default: cloud } = await import("./api/cloud.js");
+const fixtureBytes = Buffer.from([0, 255, 128, 1, 2, 0, 254, 172]);
 process.env.CRON_SECRET = "local-only-test";
 const server = await preview({
   plugins: [
@@ -15,6 +17,13 @@ const server = await preview({
         s.middlewares.use(async (req, res, next) => {
           if (!req.url.startsWith("/api/")) return next();
           const u = new URL(req.url, "http://localhost");
+          if (u.pathname === "/api/demo" || u.pathname === "/api/demo.js")
+            return next();
+          if (u.pathname === "/api/bytes") {
+            res.setHeader("Content-Type", "application/octet-stream");
+            res.setHeader("X-Observed", req.headers["x-demo"] || "missing");
+            return res.end(fixtureBytes);
+          }
           req.query = Object.fromEntries(u.searchParams);
           let body = "";
           for await (const chunk of req) body += chunk;
@@ -33,7 +42,6 @@ const server = await preview({
             "/api/team": team,
             "/api/auth": auth,
             "/api/cloud": cloud,
-            "/api/demo": demo,
           }[u.pathname](req, res);
         });
       },
@@ -52,6 +60,534 @@ async function register(p, email) {
   await click(p, "Create account");
 }
 try {
+  const demoPage = await browser.newPage();
+  await demoPage.goto(base);
+  await demoPage.addStyleTag({ content: "button{transition:none!important}" });
+  const response = demoPage.waitForResponse(base + "/api/demo?limit=3&page=1");
+  await click(demoPage, "Send");
+  const usersResponse = await response;
+  await demoPage.mouse.move(0, 0);
+  assert.equal(usersResponse.status(), 200);
+  assert.match(usersResponse.headers()["content-type"], /^application\/json/);
+  assert.equal((await usersResponse.json()).data.length, 3);
+  await demoPage.getByText("Maya Sharma", { exact: false }).first().waitFor();
+  const posted = await demoPage.request.post(base + "/api/demo", {
+    data: { name: "Local" },
+  });
+  assert.equal(posted.status(), 201);
+  assert.deepEqual(await posted.json(), {
+    method: "POST",
+    received: { name: "Local" },
+  });
+  assert.equal(
+    (await demoPage.request.get(base + "/api/demo.js")).status(),
+    404,
+  );
+  assert.deepEqual(
+    await demoPage.evaluate(() =>
+      ["article", "aside", ".bar .primary", ".tabs .active"].map(
+        (selector) =>
+          getComputedStyle(document.querySelector(selector)).backgroundColor,
+      ),
+    ),
+    [
+      "rgb(33, 33, 33)",
+      "rgb(38, 38, 38)",
+      "rgb(57, 124, 229)",
+      "rgb(48, 48, 48)",
+    ],
+  );
+  const draft = demoPage.getByLabel("Request name");
+  await draft.fill("Unsaved demo draft");
+  await click(demoPage, "Toggle sidebar");
+  assert.ok(!(await demoPage.locator("aside").isVisible()));
+  await click(demoPage, "Collections");
+  assert.ok(await demoPage.locator("aside").isVisible());
+  await click(demoPage, "Side-by-side response");
+  const left = await demoPage.locator(".editor").boundingBox(),
+    right = await demoPage.locator(".response").boundingBox();
+  assert.ok(right.x >= left.x + left.width - 1);
+  await click(demoPage, "Side-by-side response");
+  await demoPage.getByRole("button", { name: /^Console/ }).click();
+  await demoPage.getByText("Request console", { exact: true }).waitFor();
+  await click(demoPage, "Close console");
+  await click(demoPage, "View variables");
+  await click(demoPage, "Close");
+  for (const width of [1024, 768, 390, 360]) {
+    await demoPage.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await demoPage.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          document.querySelector("article").scrollWidth <=
+            document.querySelector("article").clientWidth,
+      ),
+      "Workbench width " + width,
+    );
+    assert.equal(await draft.inputValue(), "Unsaved demo draft");
+    assert.ok(
+      await demoPage
+        .getByRole("button", { name: "Send", exact: true })
+        .isVisible(),
+    );
+  }
+  await click(demoPage, "Envs");
+  await click(demoPage, "Close");
+  assert.equal(await draft.inputValue(), "Unsaved demo draft");
+  await demoPage.close();
+  console.log(
+    "Workspace rail, split view, console, mobile breakpoints and draft preservation passed",
+  );
+  const library = await browser.newPage();
+  library.setDefaultTimeout(7000);
+  const legacy = JSON.stringify(
+    ["Alpha", "Beta", "Gamma", "Delta"].map((name, i) =>
+      make(name, i === 3 ? "Archive" : "Books", "GET", base + "/api/demo"),
+    ),
+  );
+  await library.addInitScript((raw) => {
+    if (!localStorage.getItem("relay-v1"))
+      localStorage.setItem("relay-v1", raw);
+  }, legacy);
+  await library.goto(base);
+  const folderButton = (name) =>
+    library.locator(".tree .containerName").filter({ hasText: name });
+  const entry = (name) =>
+    library.locator(".tree .entry").filter({ hasText: name });
+  const treeOrder = (page) =>
+    page.locator(".collectionNode > button:first-child span").allTextContents();
+  async function createFolder(parent, name) {
+    await click(library, "Organize " + parent);
+    await library.getByLabel("New folder name").fill(name);
+    await click(library, "Create folder");
+    await folderButton(name).waitFor();
+  }
+  await createFolder("Books", "Inventory");
+  await createFolder("Inventory", "Details");
+  await createFolder("Books", "Vacant");
+  assert.equal(
+    await library.evaluate(() => localStorage.getItem("relay-v1:tree-v2")),
+    null,
+  );
+  await entry("Alpha").dragTo(folderButton("Details"));
+  await library
+    .locator('.collectionNode[data-level="3"] .entry')
+    .filter({ hasText: "Alpha" })
+    .waitFor();
+  await entry("Gamma").press("Alt+ArrowUp");
+  assert.deepEqual(await treeOrder(library), [
+    "Books",
+    "Gamma",
+    "Beta",
+    "Inventory",
+    "Details",
+    "Alpha",
+    "Vacant",
+    "Archive",
+    "Delta",
+  ]);
+  await entry("Gamma").dragTo(entry("Beta"), {
+    targetPosition: {
+      x: 30,
+      y: (await entry("Beta").boundingBox()).height - 4,
+    },
+  });
+  assert.deepEqual((await treeOrder(library)).slice(1, 3), ["Beta", "Gamma"]);
+  await folderButton("Vacant").press("Alt+ArrowUp");
+  await folderButton("Inventory").dragTo(folderButton("Archive"));
+  await entry("Alpha").click();
+  assert.equal(
+    await library.getByLabel("Move or copy request").getAttribute("title"),
+    "Archive / Inventory / Details",
+  );
+  await click(library, "Organize Beta");
+  await library
+    .getByRole("combobox", { name: "Move to" })
+    .selectOption({ label: "Archive / Inventory / Details" });
+  await click(library, "Move here");
+  await entry("Beta").press("Alt+ArrowLeft");
+  assert.equal(
+    await entry("Beta").locator("..").getAttribute("data-level"),
+    "2",
+  );
+  await entry("Beta").press("Alt+ArrowRight");
+  assert.equal(
+    await entry("Beta").locator("..").getAttribute("data-level"),
+    "3",
+  );
+  await folderButton("Archive").press("Alt+ArrowUp");
+  const expectedTree = [
+    "Archive",
+    "Delta",
+    "Inventory",
+    "Details",
+    "Alpha",
+    "Beta",
+    "Books",
+    "Gamma",
+    "Vacant",
+  ];
+  assert.deepEqual(await treeOrder(library), expectedTree);
+  await click(library, "Save");
+  await library.reload();
+  await entry("Alpha").waitFor();
+  assert.equal(
+    await library.evaluate(() => localStorage.getItem("relay-v1")),
+    legacy,
+  );
+  assert.deepEqual(await treeOrder(library), expectedTree);
+  await folderButton("Details").click();
+  assert.equal(await entry("Alpha").count(), 0);
+  await library.getByPlaceholder("Search requests").fill("Alpha");
+  await entry("Alpha").waitFor();
+  await library.getByPlaceholder("Search requests").fill("Details");
+  assert.deepEqual(
+    await library.locator(".tree .entry span").allTextContents(),
+    ["Alpha", "Beta"],
+  );
+  await library.getByPlaceholder("Search requests").fill("");
+  await folderButton("Details").click();
+  const exported = library.waitForEvent("download");
+  await click(library, "Export");
+  const buffer = await readFile(await (await exported).path());
+  const imported = await browser.newPage();
+  imported.setDefaultTimeout(7000);
+  await imported.goto(base);
+  await imported.locator(".badge").waitFor();
+  await imported.locator("footer input[type=file]").setInputFiles({
+    name: "fixture.json",
+    mimeType: "application/json",
+    buffer,
+  });
+  await imported.locator(".entry").filter({ hasText: "Alpha" }).waitFor();
+  assert.deepEqual(
+    (await treeOrder(imported)).slice(-expectedTree.length),
+    expectedTree,
+  );
+  await imported.close();
+  await library.setViewportSize({ width: 390, height: 844 });
+  await click(library, "Toggle collections");
+  await click(library, "Organize Alpha");
+  const organizer = library.getByRole("dialog", {
+    name: "Organize collection",
+  });
+  assert.ok(
+    await organizer.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await click(library, "Move down");
+  assert.deepEqual((await treeOrder(library)).slice(4, 6), ["Beta", "Alpha"]);
+  assert.ok(
+    await library.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        document.querySelector(".tree").scrollWidth <=
+          document.querySelector(".tree").clientWidth,
+    ),
+  );
+  await library.close();
+  console.log(
+    "Legacy migration, nested drags, keyboard and mobile ordering, reload and exported folder reimport passed",
+  );
+  const scoped = await browser.newPage();
+  scoped.setDefaultTimeout(8500);
+  await scoped.goto(base);
+  await scoped.locator(".badge").waitFor();
+  const sampleRequest = (name, auth) => ({
+    name,
+    request: { method: "GET", url: base + "/api/demo?zone={{zone}}", auth },
+  });
+  const scopeFixture = {
+    info: { name: "Scoped" },
+    auth: {
+      type: "bearer",
+      bearer: [{ key: "token", value: "{{dummyToken}}" }],
+    },
+    variable: [{ key: "zone", value: "root" }],
+    item: [
+      {
+        name: "Outer",
+        variable: [{ key: "zone", value: "outer" }],
+        item: [
+          {
+            name: "Inner",
+            item: [
+              sampleRequest("Scoped list"),
+              sampleRequest("Public list", { type: "noauth" }),
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  await scoped.locator("footer input[type=file]").setInputFiles({
+    name: "scopes.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(scopeFixture)),
+  });
+  const dialog = scoped.locator(".scopeEditor");
+  async function settings() {
+    await click(scoped, "Organize Inner");
+    await click(scoped, "Folder settings");
+    await dialog.waitFor();
+  }
+  await settings();
+  for (const [index, key, value] of [
+    [0, "zone", "inner"],
+    [1, "dummyToken", "dummy-only"],
+  ]) {
+    await click(scoped, "Add folder variable");
+    const field = dialog.locator("fieldset").nth(index);
+    await field.getByLabel("Name").fill(key);
+    await field.getByLabel("Value").fill(value);
+  }
+  await click(scoped, "Apply settings");
+  const observations = [];
+  scoped.on("request", (req) => {
+    if (req.url().includes("/api/demo?zone="))
+      observations.push([
+        new URL(req.url()).searchParams.get("zone"),
+        req.headers().authorization,
+      ]);
+  });
+  const sendScoped = async () => {
+    const response = scoped.waitForResponse((r) =>
+      r.url().includes("/api/demo?zone="),
+    );
+    await click(scoped, "Send");
+    await response;
+    await scoped.getByRole("button", { name: "Send", exact: true }).waitFor();
+  };
+  const fieldURL = scoped.getByLabel("Request URL");
+  const hint = scoped.locator(".urlHint");
+  async function hoverToken(page, key) {
+    const box = await page
+      .locator('.urlMirror mark[data-key="' + key + '"]')
+      .first()
+      .boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.locator(".urlHint").waitFor();
+  }
+  await hoverToken(scoped, "zone");
+  await hint.getByText("inner", { exact: true }).waitFor();
+  await hint.getByText("Folder", { exact: true }).waitFor();
+  await click(scoped, "Variables in request");
+  await hint.locator(".urlVariableList button").first().click();
+  await dialog.waitFor();
+  await click(scoped, "Cancel");
+  const originalURL = await fieldURL.inputValue();
+  await fieldURL.fill("{{dummyToken}}/path/{{missing}}");
+  await fieldURL.press("Home");
+  await fieldURL.press("Alt+ArrowDown");
+  await hint.getByText("Hidden", { exact: true }).waitFor();
+  assert.ok(!(await hint.innerText()).includes("dummy-only"));
+  await fieldURL.press("Escape");
+  await hoverToken(scoped, "missing");
+  await hint.getByText("No active value").waitFor();
+  await fieldURL.fill(originalURL);
+  await sendScoped();
+  assert.deepEqual(observations.pop(), ["inner", "Bearer dummy-only"]);
+  await click(scoped, "Run collection");
+  await click(scoped, "Run 2 requests");
+  await scoped.getByText("PASS", { exact: true }).nth(1).waitFor();
+  assert.deepEqual(observations.splice(0), [
+    ["inner", "Bearer dummy-only"],
+    ["inner", undefined],
+  ]);
+  await click(scoped, "Close");
+  scoped.once("dialog", (d) => d.dismiss());
+  await scoped
+    .locator(".entry")
+    .filter({ hasText: "Scoped list" })
+    .press("Alt+ArrowLeft");
+  assert.equal(
+    await scoped
+      .locator(".entry")
+      .filter({ hasText: "Scoped list" })
+      .locator("..")
+      .getAttribute("data-level"),
+    "3",
+  );
+  await settings();
+  await dialog.getByLabel("Auth type").selectOption("none");
+  await click(scoped, "Apply settings");
+  await click(scoped, "Save");
+  assert.ok(
+    !(await scoped.evaluate(() => JSON.stringify(localStorage))).includes(
+      "dummy-only",
+    ),
+  );
+  await scoped.reload();
+  await scoped.locator(".entry").filter({ hasText: "Scoped list" }).click();
+  await sendScoped();
+  assert.deepEqual(observations.pop(), ["inner", undefined]);
+  scoped.once("dialog", (d) => d.accept());
+  const scopedDownload = scoped.waitForEvent("download");
+  await click(scoped, "Export");
+  const scopedFile = await readFile(
+    await (await scopedDownload).path(),
+    "utf8",
+  );
+  assert.ok(!scopedFile.includes("dummy-only"));
+  const inner = JSON.parse(scopedFile).item.at(-1).item[0].item[0];
+  assert.equal(inner.auth.type, "noauth");
+  assert.equal(inner.variable[0].value, "inner");
+  await scoped.setViewportSize({ width: 390, height: 844 });
+  await fieldURL.press("Home");
+  await fieldURL.press("Alt+ArrowDown");
+  await hint.waitFor();
+  assert.ok(
+    await hint.evaluate(
+      (el) =>
+        el.getBoundingClientRect().left >= 0 &&
+        el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await fieldURL.press("Escape");
+  const savedBeforePreview = await scoped.evaluate(() =>
+    JSON.stringify(localStorage),
+  );
+  const longDraft = "{{zone}}/api/demo?draft=" + "x".repeat(85);
+  await fieldURL.fill(longDraft);
+  await fieldURL.press("End");
+  await scoped.waitForFunction(
+    () => document.querySelector(".urlEditor input").scrollLeft > 0,
+  );
+  await fieldURL.press("Alt+ArrowDown");
+  await click(scoped, "Variables in request");
+  await hint.locator(".urlVariableList button").first().click();
+  await dialog.waitFor();
+  await click(scoped, "Cancel");
+  assert.equal(await fieldURL.inputValue(), longDraft);
+  assert.equal(
+    await scoped.evaluate(() => JSON.stringify(localStorage)),
+    savedBeforePreview,
+  );
+  await fieldURL.fill(originalURL);
+  await click(scoped, "Toggle collections");
+  await settings();
+  assert.ok(
+    await dialog.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().right <= innerWidth,
+    ),
+  );
+  await dialog.getByLabel("Auth type").selectOption("inherit");
+  await click(scoped, "Apply settings");
+  await scoped.close();
+  console.log(
+    "Folder editor, private overrides, runner, move cancellation, persistence, mobile and export passed",
+  );
+  const editor = await browser.newPage();
+  editor.setDefaultTimeout(10000);
+  await editor.goto(base);
+  await editor.locator(".badge").waitFor();
+  await editor.getByLabel("Active environment").selectOption("Staging");
+  await editor.getByLabel("Request URL").fill(base + "/api/bytes");
+  await editor.locator("article > .tabs").getByText("Headers").click();
+  await editor.getByLabel("Header key 1").fill("X-Demo");
+  await editor.getByLabel("Header value 1").fill("present");
+  await editor.getByLabel("Header description 1").fill("Local only");
+  await editor.getByLabel("Enable header 1").uncheck();
+  await click(editor, "Request settings");
+  await editor.getByLabel("Use request-specific settings").check();
+  await editor.getByLabel("Timeout").selectOption("5");
+  await editor.getByLabel("Follow redirects").uncheck();
+  await click(editor, "Close");
+  await click(editor, "Save");
+  await editor.reload();
+  assert.equal(
+    await editor.getByLabel("Active environment").inputValue(),
+    "Staging",
+  );
+  await click(editor, "Request settings");
+  assert.equal(await editor.getByLabel("Timeout").inputValue(), "5");
+  assert.equal(await editor.getByLabel("Follow redirects").isChecked(), false);
+  await click(editor, "Close");
+  await click(editor, "Send");
+  await editor.getByText(/Binary response/).waitFor();
+  const download = editor.waitForEvent("download");
+  await editor.getByTitle("Download response").click();
+  const file = await download;
+  assert.equal(file.suggestedFilename(), "response.bin");
+  assert.deepEqual(await readFile(await file.path()), fixtureBytes);
+  await click(editor, "Expand response");
+  await editor.locator(".response .tabs").getByText("Headers").click();
+  await editor
+    .getByRole("row")
+    .filter({ hasText: "x-observed" })
+    .getByText("missing")
+    .waitFor();
+  await click(editor, "Restore editor");
+  const divider = editor.getByRole("separator", {
+    name: "Resize request editor",
+  });
+  const before = await editor.locator(".editor").boundingBox();
+  await divider.press("ArrowDown");
+  assert.ok(
+    (await editor.locator(".editor").boundingBox()).height > before.height,
+  );
+  await click(editor, "Clear response");
+  await editor.getByText("Send a request to inspect the response.").waitFor();
+  await editor.locator("article > .tabs").getByText("Headers").click();
+  assert.equal(
+    await editor.getByLabel("Header description 1").inputValue(),
+    "Local only",
+  );
+  await editor.getByLabel("Enable header 1").check();
+  await click(editor, "Send");
+  await editor.getByText(/Binary response/).waitFor();
+  await editor.locator(".response .tabs").getByText("Headers").click();
+  await editor
+    .getByRole("row")
+    .filter({ hasText: "x-observed" })
+    .getByText("present")
+    .waitFor();
+  await click(editor, "Move or copy request");
+  await editor.getByLabel("Existing or new collection").fill("Checks");
+  await click(editor, "Create copy");
+  assert.equal(
+    await editor.getByLabel("Move or copy request").innerText(),
+    "Checks",
+  );
+  await click(editor, "Move or copy request");
+  await editor.getByLabel("Existing or new collection").fill("Moved");
+  await click(editor, "Move or rename");
+  await click(editor, "Save");
+  await click(editor, "History");
+  await click(editor, "Restore copy of List users");
+  assert.equal(
+    await editor.getByLabel("Request name").inputValue(),
+    "List users (history)",
+  );
+  assert.equal(
+    await editor.getByLabel("Request URL").inputValue(),
+    base + "/api/bytes",
+  );
+  await editor.locator("article > .tabs").getByText("Headers").click();
+  assert.equal(await editor.getByLabel("Enable header 1").isChecked(), false);
+  await editor.getByText("Send a request to inspect the response.").waitFor();
+  console.log(
+    "Restoring a historical request keeps the pre-edit header state without resending",
+  );
+  await editor.getByTitle("New request").click();
+  await click(editor, "Request settings");
+  assert.equal(await editor.getByLabel("Timeout").inputValue(), "30");
+  await click(editor, "Close");
+  await editor.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await editor.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await editor.close();
+  console.log(
+    "Header toggles, environment, per-request settings, move/copy, response controls and byte-exact download passed",
+  );
   const a = await browser.newPage();
   a.setDefaultTimeout(10000);
   await a.goto(base);
@@ -278,6 +814,49 @@ try {
     .fill("baseurl");
   await a.getByLabel("Variable value", { exact: true }).fill(base);
   await click(a, "Save variables");
+  await a.getByRole("button", { name: /^Params/ }).click();
+  const template = "{{baseurl}}/api/:resource?limit=1";
+  const pathValue = a.getByLabel("Path parameter resource value");
+  const pathDescription = a.getByLabel("Path parameter resource description");
+  await a.getByLabel("Request URL").fill(template);
+  await hoverToken(a, "baseurl");
+  await a.locator("#urlValueHint").getByText(base, { exact: true }).waitFor();
+  await a.locator(".urlHintRow button").first().click();
+  await a
+    .locator(".dialog .switch .on")
+    .getByText("Collection")
+    .or(a.locator(".dialog .switch .on").filter({ hasText: "Collection" }))
+    .first()
+    .waitFor();
+  await click(a, "Close");
+  assert.equal(await a.getByLabel("Request URL").inputValue(), template);
+  await click(a, "Send");
+  await a
+    .locator(".code")
+    .getByText(/path parameter :resource/)
+    .waitFor();
+  await pathValue.fill("demo");
+  await pathDescription.fill("Sample endpoint");
+  await a.getByLabel("Parameter 0 1", { exact: true }).fill("2");
+  await click(a, "Save");
+  await a.reload();
+  assert.equal(await pathValue.inputValue(), "demo");
+  assert.equal(await pathDescription.inputValue(), "Sample endpoint");
+  const sent = a.waitForRequest(base + "/api/demo?limit=2");
+  await click(a, "Send");
+  await sent;
+  await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  assert.equal(
+    await a.getByLabel("Request URL").inputValue(),
+    "{{baseurl}}/api/:resource?limit=2",
+  );
+  await a.getByLabel("Request URL").fill("{{baseurl}}/api/:other");
+  assert.equal(await pathValue.count(), 0);
+  await a.getByLabel("Request URL").fill(template);
+  assert.equal(await pathValue.inputValue(), "");
+  console.log(
+    "Path parameter validation, persistence, query editing and loopback send passed",
+  );
   await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo");
   await click(a, "Save");
   await a.reload();
@@ -366,7 +945,7 @@ try {
   console.log("Mock publish, public response and revocation passed");
   await click(a, "Share");
   await click(a, "Create team workspace");
-  await a.getByText("Synced").waitFor();
+  await a.locator(".statusBar").getByText("Synced").waitFor();
   await click(a, "Share");
   await a.getByLabel("Team member email").fill("member@example.org");
   await click(a, "Send invitation");
@@ -376,6 +955,8 @@ try {
   await register(b, "member@example.org");
   await click(b, "Accept invitation");
   await b.getByText("View only").waitFor();
+  assert.equal(await b.locator(".nodeActions").count(), 0);
+  assert.equal(await b.locator('.collectionNode[draggable="true"]').count(), 0);
   assert.ok(
     await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
