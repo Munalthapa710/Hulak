@@ -248,9 +248,7 @@ export function References({ r, env, rows, open, pathParams, folder = {} }) {
             picked[k] || Object.hasOwn(dynamic, k) ? "found" : "missing"
           }
         >
-          {k} ·{" "}
-          {picked[k]?.scope ||
-            (Object.hasOwn(dynamic, k) ? "Dynamic" : "Missing")}
+          {k}
         </button>
       ))}
     </div>

@@ -1078,7 +1078,7 @@ try {
   await click(a, "Save variable");
   await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo?id={{firstId}}");
   await click(a, "Send");
-  await a.getByText("firstId · Environment").waitFor();
+  await a.locator(".references").getByRole("button", { name: "firstId", exact: true }).waitFor();
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click(a, "Request settings");
   a.once("dialog", (d) => d.accept("Demo example"));
