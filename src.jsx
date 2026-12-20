@@ -55,7 +55,9 @@ import {
 } from "./WorkspaceTools.jsx";
 import { Maximize2, Minimize2, Eraser, CopyPlus } from "lucide-react";
 import { headerRows, requestSettings } from "./request-fields.js";
-import { selectRows, dynamic, checkRows } from "./variables.js";
+import { checkRows } from "./variables.js";
+import { importVariables } from "./variable-files.js";
+import { RequestAssist, VariablePane } from "./RequestAssist.jsx";
 import { BodyEditor } from "./BodyEditor.jsx";
 import { UrlEditor } from "./UrlEditor.jsx";
 import { previewValues } from "./url-preview.js";
@@ -252,6 +254,8 @@ function App({ user }) {
         .map((root) => root.id),
     ),
     [modal, M] = useState(""),
+    [variableImport, reviewImport] = useState(null),
+    [pastedCurl, pasteCurl] = useState(""),
     [env, E] = useState(() => localStorage.getItem(varKey + ":env") || "Local"),
     [policies, setPolicies] = useState(
       () =>
@@ -505,14 +509,16 @@ function App({ user }) {
     const before = organize(next, layout);
     const after = parentId ? moveNode(before, item.id, parentId) : before;
     if (!(await approveMove(after, copyOf))) return false;
+    let nextPolicies = policies;
     if (copyOf && policies[copyOf]?.auth) {
       const auth = portableAuth(policies[copyOf].auth);
+      nextPolicies = { ...policies, [item.id]: { auth } };
       configure(item.id, { auth });
       if (auth?.required) toast("Copy needs its own session credentials.");
     }
     update(after.items, after.layout);
     reveal(item.id, after.layout);
-    return true;
+    return { ...after, policies: nextPolicies };
   }
   function reveal(id, tree = layout) {
     const path = entries(tree).find((e) => e.id === id)?.parents || [];
@@ -541,7 +547,12 @@ function App({ user }) {
     filterStars(false);
     S("Collections");
   }
-  async function save(create = false, published = teamRows) {
+  async function save(
+    create = false,
+    published = teamRows,
+    snapshot = { items, layout, policies },
+  ) {
+    const { items, layout, policies } = snapshot;
     try {
       if (view || saving) return;
       if (!items.every((i) => i.name.trim() && i.group.trim()))
@@ -848,7 +859,19 @@ function App({ user }) {
   }
   async function upload(e) {
     try {
-      const data = JSON.parse(await e.target.files[0].text());
+      const selected = e.target.files[0];
+      e.target.value = "";
+      if (!selected) return;
+      const data = JSON.parse(await selected.text());
+      if (data?._postman_variable_scope) {
+        try {
+          reviewImport(importVariables(data, rows, policies));
+          M("Variables");
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
       const imported = data.openapi
         ? { items: fromOpenApi(data), layout: [] }
         : importCollection(data, items, layout);
@@ -904,7 +927,11 @@ function App({ user }) {
     e.target.value = "";
   }
   useEffect(() => {
-    if (modal !== "Variables") selectVariableScope("Global");
+    if (modal !== "Variables") {
+      selectVariableScope("Global");
+      reviewImport(null);
+    }
+    if (modal !== "Import") pasteCurl("");
     function shortcut(e) {
       if (
         !r ||
@@ -921,7 +948,8 @@ function App({ user }) {
         if (!busy) send(r);
       } else if (e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (!view) save();
+        if (!view && e.shiftKey) M("Save request as");
+        else if (!view) save();
       } else if (e.key.toLowerCase() === "d" && !view) {
         e.preventDefault();
         duplicate();
@@ -1003,6 +1031,28 @@ function App({ user }) {
           <small>Try 7 requests for Users and Projects.</small>
           {notice && <p role="status">{notice}</p>}
         </section>
+        {modal === "Variables" && (
+          <div className="overlay">
+            <div className="dialog wide" role="dialog" aria-label="Variables">
+              <div className="row">
+                <strong>Variables</strong>
+                <span className="grow" />
+                <button aria-label="Close" onClick={() => M("")}>
+                  <X />
+                </button>
+              </div>
+              <Variables
+                rows={rows}
+                imported={variableImport}
+                groups={[]}
+                policies={policies}
+                env={env}
+                onSave={applyVariables}
+                saving={saving}
+              />
+            </div>
+          </div>
+        )}
         {modal === "Account" && (
           <div className="overlay">
             <div className="dialog" role="dialog" aria-label="Account">
@@ -1054,6 +1104,47 @@ function App({ user }) {
     toast("Private token set for this session.");
   }
   const inherited = resolvePolicy(currentPath, policies);
+  const variableContext = { r, env, rows, path: currentPath, policies };
+  const updateVariable = async ({ key, value, scope, target, shared }) => {
+    if (scope === "Folder") {
+      const variables = policies[target].variables.map((v) =>
+        v.key === key && !v.disabled ? { ...v, value } : v,
+      );
+      configure(target, { variables });
+      toast("Folder value applied. Save workspace to keep it.");
+      return;
+    }
+    const next = [...rows];
+    const index = next.findIndex(
+      (v) =>
+        v.key === key &&
+        v.scope === scope &&
+        v.target === target &&
+        !!v.shared === !!shared,
+    );
+    if (index < 0)
+      next.push({
+        key,
+        scope,
+        target,
+        value,
+        enabled: true,
+        shared: false,
+      });
+    else {
+      if (!next[index].enabled)
+        throw Error("Enable this variable in Variables first.");
+      next[index] = { ...next[index], value };
+    }
+    checkRows(next);
+    await applyVariables(next, env);
+  };
+  const manageVariable = ({ scope, target }) => {
+    if (scope === "Folder") return editScope(target);
+    if (scope === "Vault") return M("Vault");
+    selectVariableScope(scope === "Unresolved" ? "Global" : scope);
+    M("Variables");
+  };
   const scopeEntry = nodes.find((e) => e.id === editingScope);
   const rootId = currentPath[0]?.id;
   const groups = layout.map((root) => root.name);
@@ -1404,7 +1495,9 @@ function App({ user }) {
             </button>
           </footer>
         </aside>
-        <article
+        <RequestAssist
+          context={variableContext}
+          tab={tab}
           className={expanded ? "responseOnly" : split ? "splitResponse" : ""}
         >
           <div className="workTabs">
@@ -1517,6 +1610,15 @@ function App({ user }) {
                   <Save />
                   Save
                 </button>
+                <button
+                  className="saveAsShortcut"
+                  aria-label="Save request as"
+                  title="Save as… (Ctrl+Shift+S)"
+                  disabled={saving}
+                  onClick={() => M("Save request as")}
+                >
+                  <ChevronDown />
+                </button>
               </>
             )}
           </div>
@@ -1549,60 +1651,21 @@ function App({ user }) {
               <UrlEditor
                 {...{ r, env, rows, policies }}
                 readOnly={view || saving}
-                updateVariable={async ({
-                  key,
-                  value,
-                  scope,
-                  target,
-                  shared,
-                }) => {
-                  if (scope === "Folder") {
-                    const variables = policies[target].variables.map((v) =>
-                      v.key === key && !v.disabled ? { ...v, value } : v,
-                    );
-                    configure(target, { variables });
-                    toast("Folder value applied. Save workspace to keep it.");
-                    return;
-                  }
-                  const next = [...rows];
-                  const index = next.findIndex(
-                    (v) =>
-                      v.key === key &&
-                      v.scope === scope &&
-                      v.target === target &&
-                      !!v.shared === !!shared,
-                  );
-                  if (index < 0)
-                    next.push({
-                      key,
-                      scope,
-                      target,
-                      value,
-                      enabled: true,
-                      shared: false,
-                    });
-                  else {
-                    if (!next[index].enabled)
-                      throw Error("Enable this variable in Variables first.");
-                    next[index] = { ...next[index], value };
-                  }
-                  checkRows(next);
-                  await applyVariables(next, env);
-                }}
+                updateVariable={updateVariable}
                 path={currentPath}
-                manage={({ scope, target }) => {
-                  if (scope === "Folder") return editScope(target);
-                  if (scope === "Vault") return M("Vault");
-                  selectVariableScope(
-                    scope === "Unresolved" ? "Global" : scope,
-                  );
-                  M("Variables");
-                }}
+                manage={manageVariable}
               >
                 <input
                   aria-label="Request URL"
                   autoComplete="off"
-                  list="relay-vars"
+                  onPaste={(e) => {
+                    if (view || saving) return;
+                    const text = e.clipboardData.getData("text/plain");
+                    if (!/^\s*curl(?:\.exe)?\s/i.test(text)) return;
+                    e.preventDefault();
+                    pasteCurl(text.trim());
+                    M("Import");
+                  }}
                   value={r.url}
                   readOnly={view}
                   placeholder="Enter an API URL"
@@ -1612,18 +1675,6 @@ function App({ user }) {
                   onChange={(e) => change(editUrl(r, e.target.value))}
                 />
               </UrlEditor>
-              <datalist id="relay-vars">
-                {[
-                  ...Object.keys(selectRows(rows, r.group, env)),
-                  ...Object.keys(inherited.folder),
-                  ...Object.keys(dynamic),
-                ].map((k) => (
-                  <option
-                    key={k}
-                    value={r.url.replace(/\{\{[^{}]*$/, "") + "{{" + k + "}}"}
-                  />
-                ))}
-              </datalist>
             </div>
             <div
               className="sendGroup"
@@ -2050,12 +2101,12 @@ function App({ user }) {
               </div>
             )}
           </div>
-        </article>
+        </RequestAssist>
         <nav className="utilityRail" aria-label="Request shortcuts">
           <button
             title="View variables"
             aria-label="View variables"
-            onClick={() => M("Variables")}
+            onClick={() => M("Variables in request")}
           >
             <VarIcon />
           </button>
@@ -2091,7 +2142,12 @@ function App({ user }) {
       />
       {modal && (
         <div
-          className="overlay"
+          className={
+            modal === "Variables in request" ? "overlay varDrawer" : "overlay"
+          }
+          onKeyDown={(e) => {
+            if (modal === "Variables in request" && e.key === "Escape") M("");
+          }}
           onMouseDown={(e) =>
             e.target === e.currentTarget && !(liveTool(modal) && busy) && M("")
           }
@@ -2117,7 +2173,9 @@ function App({ user }) {
             role="dialog"
           >
             <div className="row">
-              <strong>{modal}</strong>
+              <strong>
+                {modal === "Variables in request" ? "Variables" : modal}
+              </strong>
               <span className="grow" />
               <button
                 aria-label="Close"
@@ -2127,8 +2185,9 @@ function App({ user }) {
                 <X />
               </button>
             </div>
-            {modal === "Move or copy request" ? (
+            {modal === "Move or copy request" || modal === "Save request as" ? (
               <RequestLocation
+                saveAs={modal === "Save request as"}
                 r={r}
                 groups={groups}
                 folders={nodes.filter((e) => e.depth && e.node.children)}
@@ -2143,19 +2202,19 @@ function App({ user }) {
                   };
                   const target =
                     folderId || layout.find((root) => root.name === group)?.id;
-                  if (
-                    !(await place(
-                      duplicate
-                        ? [...items, next]
-                        : items.map((i) => (i === r ? next : i)),
-                      next,
-                      !duplicate && currentFolder?.id === target
-                        ? undefined
-                        : target,
-                      duplicate ? r.id : undefined,
-                    ))
-                  )
-                    return;
+                  const placed = await place(
+                    duplicate
+                      ? [...items, next]
+                      : items.map((i) => (i === r ? next : i)),
+                    next,
+                    !duplicate && currentFolder?.id === target
+                      ? undefined
+                      : target,
+                    duplicate ? r.id : undefined,
+                  );
+                  if (!placed) return;
+                  if (modal === "Save request as")
+                    await save(false, teamRows, placed);
                   S("Collections");
                   F("");
                   filterStars(false);
@@ -2346,9 +2405,10 @@ function App({ user }) {
                   }}
                 >
                   <Upload />
-                  Postman or OpenAPI JSON
+                  Postman collection, environment, globals or OpenAPI JSON
                 </button>
                 <CurlImport
+                  initial={pastedCurl}
                   group={r.group}
                   onImport={(next) => {
                     update([...items, next]);
@@ -2359,8 +2419,22 @@ function App({ user }) {
               </>
             ) : modal === "Account" ? (
               <Account user={user} dialog />
+            ) : modal === "Variables in request" ? (
+              <VariablePane
+                context={variableContext}
+                auth={resolvePolicy(currentPath, policies, r.id).auth}
+                params={[
+                  ...pathParams,
+                  ...paramsFor(r).filter((x) => x.enabled),
+                ]}
+                readOnly={view || saving}
+                update={updateVariable}
+                manage={manageVariable}
+              />
             ) : modal === "Variables" ? (
               <Variables
+                imported={variableImport}
+                policies={policies}
                 initialScope={variableScope}
                 rows={rows}
                 group={r.group}

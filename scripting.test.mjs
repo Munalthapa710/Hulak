@@ -141,6 +141,9 @@ test("sandbox loads only bundled packages and parses common CSV and XML results"
      pm.expect(pm.require("npm:lodash").sum([2,3])).to.eql(5)
      pm.expect(require("moment").utc("2025-01-01").format("YYYY")).to.eql("2025")
      pm.expect(require("uuid").validate(pm.variables.replaceIn("{{$guid}}"))).to.be.true
+     pm.expect(pm.variables.replaceIn("{{$randomExampleEmail}}")).to.include("@example.")
+     pm.expect(pm.variables.replaceIn("{{$randomBoolean}}")).to.be.oneOf(["true","false"])
+     pm.expect(pm.variables.replaceIn("{{$randomHexColor}}")).to.match(/^#[0-9a-f]{6}$/)
      pm.expect(require("csv-parse/lib/sync")("id,name\\n1,Test",{columns:true})).to.deep.equal([{id:"1",name:"Test"}])
      pm.expect(()=>pm.require("npm:unlisted-package")).to.throw()
    })

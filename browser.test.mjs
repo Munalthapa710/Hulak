@@ -63,7 +63,14 @@ const server = await preview({
   preview: { host: "127.0.0.1", port: 4167, strictPort: true },
 });
 const base = "http://127.0.0.1:4167";
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch(
+  process.env.RELAY_TEST_BRAVE === "1"
+    ? {
+        executablePath:
+          "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe",
+      }
+    : { channel: "chrome" },
+);
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
 async function respondToPopup(page, action = "Confirm", value) {
   const popup = page.locator("dialog.relayConfirm");
@@ -82,7 +89,207 @@ async function register(p, email) {
   await p.getByLabel("Password").fill("temporary-example-4");
   await click(p, "Create account");
 }
+async function checkVariableWorkflows() {
+  const variablesPage = await browser.newPage({
+    viewport: { width: 1440, height: 870 },
+  });
+  variablesPage.setDefaultTimeout(6500);
+  await variablesPage.goto(base);
+  const envFixture = {
+    name: "Relay fixture",
+    _postman_variable_scope: "environment",
+    values: [
+      { key: "baseUrl", value: base },
+      { key: "limit", value: "2" },
+      { key: "TOKEN", type: "secret", value: "relay-test-secret" },
+      { key: "disabled", value: "dummy", enabled: false },
+    ],
+  };
+  const fixtureFile = (data) => ({
+    name: "scopes.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await variablesPage
+    .locator(".emptyWorkspace input[type=file]")
+    .setInputFiles(fixtureFile(envFixture));
+  await variablesPage.getByText(/4 imported into Relay fixture/).waitFor();
+  await click(variablesPage, "Close");
+  await click(variablesPage, "New request");
+  assert.equal(
+    await variablesPage
+      .getByLabel("Active environment", { exact: true })
+      .inputValue(),
+    "Local",
+  );
+  await variablesPage
+    .locator("footer input[type=file]")
+    .setInputFiles(fixtureFile(envFixture));
+  await variablesPage.getByText(/4 imported into Relay fixture/).waitFor();
+  const exported = variablesPage.waitForEvent("download");
+  await click(variablesPage, "Export environment");
+  const downloadEnv = await exported;
+  const contents = JSON.parse(await readFile(await downloadEnv.path(), "utf8"));
+  assert.equal(contents._postman_variable_scope, "environment");
+  assert.deepEqual(
+    contents.values.map((v) => v.key),
+    ["baseUrl", "limit", "disabled"],
+  );
+  assert.equal(contents.values.at(-1).enabled, false);
+  await variablesPage.getByLabel("Postman variable file").setInputFiles(
+    fixtureFile({
+      _postman_variable_scope: "globals",
+      values: [
+        { key: "baseUrl", value: "https://example.invalid" },
+        { key: "prefix", value: "example" },
+      ],
+    }),
+  );
+  await variablesPage.getByText(/2 imported into Globals/).waitFor();
+  await click(variablesPage, "Save variables");
+  assert.equal(
+    await variablesPage
+      .getByLabel("Active environment", { exact: true })
+      .inputValue(),
+    "Relay fixture",
+  );
+  assert.ok(
+    !(await variablesPage.evaluate(() =>
+      JSON.stringify(localStorage).includes("relay-test-secret"),
+    )),
+  );
+  const requestInput = variablesPage.getByLabel("Request URL");
+  const completions = variablesPage.getByRole("listbox", {
+    name: "Variable suggestions",
+  });
+  await requestInput.pressSequentially("{{");
+  await completions.waitFor();
+  assert.ok(!(await completions.innerText()).includes("relay-test-secret"));
+  assert.ok(!(await completions.innerText()).includes("disabled"));
+  assert.equal(
+    await completions.getByRole("option", { name: /baseUrl/ }).count(),
+    1,
+  );
+  await requestInput.press("ArrowDown");
+  await requestInput.press("ArrowUp");
+  if (process.env.RELAY_UI_CHECK)
+    await variablesPage.screenshot({ path: "relay-suggest-check.png" });
+  await requestInput.press("Enter");
+  assert.equal(await requestInput.inputValue(), "{{baseUrl}}");
+  assert.equal(await variablesPage.locator(".badge").count(), 0);
+  await requestInput.fill("{{baseUrl}}/api/demo?limit={{lim");
+  await completions
+    .getByRole("option", { name: "limit · Environment" })
+    .click();
+  assert.equal(
+    await requestInput.inputValue(),
+    "{{baseUrl}}/api/demo?limit={{limit}}",
+  );
+  await click(variablesPage, "View variables");
+  const pane = variablesPage.locator(".varPane");
+  await pane.getByText("limit", { exact: true }).waitFor();
+  assert.ok(!(await pane.innerText()).includes("relay-test-secret"));
+  if (process.env.RELAY_UI_CHECK)
+    await variablesPage.screenshot({ path: "relay-variables-check.png" });
+  await pane.getByLabel("Search variables").fill("lim");
+  assert.equal(await pane.locator(".quickValue").count(), 1);
+  await click(variablesPage, "Edit limit");
+  await pane.getByLabel("Value for limit").fill("1");
+  await pane.getByLabel("Value for limit").press("Enter");
+  await pane.waitFor({ state: "hidden" });
+  const param = variablesPage.getByLabel("Parameter 0 1", { exact: true });
+  await param.fill("{{li");
+  await param.press("Enter");
+  assert.equal(await param.inputValue(), "{{limit}}");
+  await variablesPage.locator("article > .tabs").getByText("Headers").click();
+  await variablesPage.getByLabel("Header key 1").fill("X-Fixture");
+  const fixtureHeader = variablesPage.getByLabel("Header value 1");
+  await fixtureHeader.fill("{{pre");
+  await fixtureHeader.press("Tab");
+  assert.equal(await fixtureHeader.inputValue(), "{{prefix}}");
+  await fixtureHeader.pressSequentially("-{{$randomHex");
+  await fixtureHeader.press("Enter");
+  assert.equal(
+    await fixtureHeader.inputValue(),
+    "{{prefix}}-{{$randomHexColor}}",
+  );
+  const sent = variablesPage.waitForRequest(base + "/api/demo?limit=1");
+  await click(variablesPage, "Send");
+  assert.match((await sent).headers()["x-fixture"], /^example-#[0-9a-f]{6}$/);
+  await variablesPage.locator(".badge").filter({ hasText: /200/ }).waitFor();
+  await variablesPage
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  await variablesPage.getByLabel("Body type").selectOption("json");
+  const rawBody = variablesPage.getByLabel("Request body", { exact: true });
+  await rawBody.fill('{"n":"{{li}}"}');
+  await rawBody.press("End");
+  for (let i = 0; i < 4; i++) await rawBody.press("ArrowLeft");
+  await rawBody.pressSequentially("m");
+  await rawBody.press("Tab");
+  assert.equal(await rawBody.inputValue(), '{"n":"{{limit}}"}');
+  await rawBody.fill("");
+  await click(variablesPage, "Authorization");
+  await variablesPage.getByLabel("Auth type").selectOption("bearer");
+  const bearer = variablesPage.getByLabel("Token", { exact: true });
+  await bearer.pressSequentially("{{to");
+  await completions
+    .getByRole("option", { name: "TOKEN · Environment" })
+    .click();
+  assert.equal(await bearer.inputValue(), "{{TOKEN}}");
+  await bearer.press("Escape");
+  await variablesPage.getByLabel("Auth type").selectOption("none");
+  await requestInput.press("Control+Shift+s");
+  await variablesPage
+    .getByLabel("Destination request name")
+    .fill("Saved fixture");
+  await click(variablesPage, "Save as");
+  await variablesPage
+    .locator(".tree .entry")
+    .filter({ hasText: "Saved fixture" })
+    .waitFor();
+  await variablesPage.reload();
+  await variablesPage
+    .locator(".tree .entry")
+    .filter({ hasText: "Saved fixture" })
+    .click();
+  assert.equal(await variablesPage.locator(".tree .entry").count(), 2);
+  const beforePaste = await requestInput.inputValue();
+  let pastedSends = 0;
+  variablesPage.on("request", (req) => {
+    if (req.url().includes("/api/demo")) pastedSends++;
+  });
+  await requestInput.evaluate((input, url) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/plain",
+      "curl -X POST '" + url + "/api/demo' -d 'label=fixture'",
+    );
+    input.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, base);
+  await variablesPage.getByLabel("cURL command").waitFor();
+  assert.equal(await requestInput.inputValue(), beforePaste);
+  await click(variablesPage, "Import request");
+  assert.equal(await requestInput.inputValue(), base + "/api/demo");
+  assert.equal(
+    await variablesPage.getByLabel("HTTP method").inputValue(),
+    "POST",
+  );
+  assert.equal(pastedSends, 0);
+  await variablesPage.close();
+  console.log(
+    "Variable files, keyboard and pointer completion, live editing, Save as and cURL paste passed",
+  );
+}
 try {
+  await checkVariableWorkflows();
   const sandboxPage = await browser.newPage();
   sandboxPage.setDefaultTimeout(10000);
   await sandboxPage.goto(base);

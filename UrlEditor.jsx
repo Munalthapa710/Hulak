@@ -3,8 +3,17 @@ import { ArrowRight, ShieldCheck, Check, Pencil } from "lucide-react";
 import { previewValues, tokens } from "./url-preview.js";
 import "./url-editor.css";
 
-function ValueField({ name, info, update, close, group, env, readOnly }) {
-  const [draft, edit] = useState(null);
+export function ValueField({
+  name,
+  info,
+  update,
+  close,
+  group,
+  env,
+  readOnly,
+  startEditing = false,
+}) {
+  const [draft, edit] = useState(startEditing ? (info.raw ?? "") : null);
   const [scope, choose] = useState(
     info.missing ? (group ? "Collection" : "Global") : info.scope,
   );

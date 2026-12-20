@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { values, expand, checkRows, importedRows, curl } from "./variables.js";
 import { build, make } from "./core.js";
+import { dynamic } from "./dynamic-values.js";
+import { importVariables, exportVariables } from "./variable-files.js";
 const rows = ["Global", "Collection", "Environment"].map((scope, i) => ({
   scope,
   target: ["", "Users", "Dev"][i],
@@ -25,6 +27,91 @@ test("Environment overrides collection and global, disabled entries fall through
   assert.throws(() => checkRows([...rows, rows[0]]));
   assert.throws(() => checkRows([{ ...rows[0], key: "api_key" }], true));
 });
+test("Postman environment drafts preserve existing data and round-trip toggles and scalar values", () => {
+  const input = {
+    name: "Dev",
+    _postman_variable_scope: "environment",
+    values: [
+      { key: "host", value: "{{baseurl}}/v1" },
+      { key: "disabled", value: false, enabled: false },
+      { key: "zero", value: 0 },
+      { key: "zero", value: 9 },
+      { key: "bad name", value: 1 },
+      { key: "obj", value: {} },
+    ],
+  };
+  const draft = importVariables(input, rows);
+  assert.equal(draft.target, "Dev (2)");
+  assert.equal(draft.list.length, rows.length + 3);
+  assert.equal(rows.length, 3);
+  assert.equal(values(draft.list, "Users", draft.target).zero, "0");
+  const { data, skipped } = exportVariables(
+    draft.list,
+    draft.scope,
+    draft.target,
+  );
+  assert.equal(skipped, 0);
+  assert.equal(data._postman_variable_scope, "environment");
+  assert.equal(data.values[1].enabled, false);
+  assert.equal(data.values[1].value, "false");
+  assert.deepEqual(importVariables(data, []).list, draft.list.slice(3));
+  assert.throws(() => importVariables({ values: [] }, []), /Postman/);
+  assert.throws(
+    () =>
+      importVariables(
+        { ...input, values: [{ key: "over", value: "x".repeat(8193) }] },
+        [],
+      ),
+    /valid name/,
+  );
+});
+test("Global file import never overwrites existing names or leaks private values and credential inputs", () => {
+  const policies = {
+    request: { auth: { type: "bearer", token: "{{access}}" } },
+  };
+  const source = {
+    _postman_variable_scope: "globals",
+    values: [
+      { key: "baseurl", value: "overwritten" },
+      { key: "access", value: "{{component}}" },
+      { key: "component", value: "credential-part" },
+      { key: "private", value: "session-value", type: "secret" },
+      { key: "alias", value: "{{private}}" },
+      { key: "token", value: "example-token", enabled: false },
+      { key: "endpoint", value: "https://example.test/?key=hidden" },
+      { key: "allowed", value: "a" },
+    ],
+  };
+  const draft = importVariables(source, rows, policies);
+  assert.equal(draft.target, "");
+  assert.ok(
+    draft.list
+      .slice(3)
+      .every((v) => !v.shared && v.private === (v.key !== "allowed")),
+  );
+  const { data, skipped } = exportVariables(draft.list, "Global", "", policies);
+  assert.equal(data._postman_variable_scope, "globals");
+  assert.equal(skipped, 6);
+  assert.deepEqual(
+    data.values.map((v) => v.value),
+    [rows[0].value, "a"],
+  );
+  assert.throws(() => importVariables(source, draft.list), /No new variables/);
+});
+test("Export chooses the active override and suppresses values referenced in auth even for disabled rows", () => {
+  const row = rows[0];
+  const list = [
+    { ...row, shared: true },
+    { ...row, value: "own" },
+    { ...row, key: "other", enabled: false, value: "private" },
+  ];
+  const { data } = exportVariables(list, "Global", "", {
+    req: { auth: { type: "bearer", token: "{{other}}" } },
+  });
+  assert.deepEqual(data.values, [
+    { key: "baseurl", value: "own", enabled: true, type: "default" },
+  ]);
+});
 test("dynamic, nested and missing variables", () => {
   const vars = { ...values(rows, "Users", "Dev"), api: "{{baseurl}}/v1" };
   assert.equal(expand("{{api}}/users", vars), "https://host2.test/v1/users");
@@ -41,6 +128,25 @@ test("dynamic, nested and missing variables", () => {
   assert.equal(o.headers.get("X-Host"), vars.baseurl);
   assert.equal(o.headers.get("Authorization"), "Bearer " + vars.baseurl);
   assert.equal(url, "https://host2.test/v1");
+});
+test("Synthetic dynamic values expand in request templates with predictable formats", () => {
+  for (const key of Object.keys(dynamic)) {
+    const generated = expand("{{" + key + "}}", {});
+    assert.ok(
+      generated && generated !== "undefined" && generated.length < 8192,
+      key,
+    );
+  }
+  assert.match(
+    expand("{{$randomEmail}}", {}),
+    /^[A-Za-z.0-9]+@[a-z0-9]+\.example\.(com|org|net)$/,
+  );
+  assert.match(expand("{{$randomHexColor}}", {}), /^#[0-9a-f]{6}$/);
+  assert.match(expand("{{$randomMACAddress}}", {}), /^02(:[0-9a-f]{2}){5}$/);
+  assert.match(expand("{{$randomBoolean}}", {}), /^(true|false)$/);
+  assert.match(expand("{{$randomFullName}}", {}), /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  const now = Date.now();
+  assert.ok(Date.parse(expand("{{$randomDateFuture}}", {})) >= now);
 });
 test("Postman collection variables and redacted cURL", () => {
   const r = make("List", "C", "GET", "{{baseurl}}");

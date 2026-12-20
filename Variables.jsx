@@ -1,6 +1,15 @@
 import { promptDialog } from "./dialogs.js";
-import React, { useState } from "react";
-import { Trash2, Plus, Eye, EyeOff, Braces } from "lucide-react";
+import React, { useRef, useState } from "react";
+import {
+  Trash2,
+  Plus,
+  Eye,
+  EyeOff,
+  Braces,
+  Upload,
+  Download,
+} from "lucide-react";
+import { exportVariables, importVariables } from "./variable-files.js";
 import {
   selectRows,
   protectedKey,
@@ -10,6 +19,8 @@ import {
 } from "./variables";
 export function Variables({
   initialScope = "Global",
+  imported,
+  policies,
   rows,
   env,
   group,
@@ -19,10 +30,12 @@ export function Variables({
   onSave,
   saving,
 }) {
-  const [scope, S] = useState(initialScope),
+  const file = useRef(null);
+  const [scope, S] = useState(imported?.scope || initialScope),
     [collection, C] = useState(group),
-    [environment, E] = useState(env),
-    [list, L] = useState(rows),
+    [environment, E] = useState(imported?.target || env),
+    [list, L] = useState(imported?.list || rows),
+    [notice, N] = useState(imported?.notice || ""),
     [error, F] = useState(""),
     [show, H] = useState(false);
   const target = {
@@ -46,6 +59,55 @@ export function Variables({
   const active = list
     .map((v, i) => [v, i])
     .filter(([v]) => v.scope === scope && v.target === target);
+  async function load(e) {
+    const selected = e.target.files[0];
+    e.target.value = "";
+    if (!selected) return;
+    F("");
+    try {
+      const result = importVariables(
+        JSON.parse(await selected.text()),
+        list,
+        policies,
+      );
+      L(result.list);
+      S(result.scope);
+      if (result.target) E(result.target);
+      N(result.notice);
+    } catch (err) {
+      F(err instanceof SyntaxError ? "Choose a valid JSON file." : err.message);
+    }
+  }
+  function download() {
+    F("");
+    try {
+      const { data, skipped } = exportVariables(list, scope, target, policies);
+      if (!data.values.length)
+        throw Error(
+          "No public values to export. Secrets and session values are excluded.",
+        );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      a.download =
+        (target || "Globals").replace(/[^\w .-]/g, "_") +
+        ".postman_" +
+        data._postman_variable_scope +
+        ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      N(
+        "Exported " +
+          data.values.length +
+          " variables. " +
+          skipped +
+          " private or duplicate entries skipped.",
+      );
+    } catch (err) {
+      F(err.message);
+    }
+  }
   function add() {
     L([
       ...list,
@@ -63,15 +125,17 @@ export function Variables({
   return (
     <>
       <div className="switch">
-        {scopes.map((s) => (
-          <button
-            key={s}
-            className={scope === s ? "on" : ""}
-            onClick={() => S(s)}
-          >
-            {s}
-          </button>
-        ))}
+        {scopes
+          .filter((s) => groups.length || s !== "Collection")
+          .map((s) => (
+            <button
+              key={s}
+              className={scope === s ? "on" : ""}
+              onClick={() => S(s)}
+            >
+              {s}
+            </button>
+          ))}
       </div>
       <div className="row varOptions">
         <strong>{scope === "Global" ? "All collections" : scope}</strong>
@@ -111,6 +175,30 @@ export function Variables({
           </select>
         </label>
       </div>
+      <div className="row variableIO">
+        <input
+          type="file"
+          accept=".json"
+          hidden
+          ref={file}
+          onChange={load}
+          aria-label="Postman variable file"
+        />
+        <button onClick={() => file.current.click()}>
+          <Upload /> Import environment or globals
+        </button>
+        {scope !== "Collection" && (
+          <button
+            disabled={!active.length}
+            onClick={download}
+            title="Excludes private and session values"
+          >
+            <Download /> Export{" "}
+            {scope === "Environment" ? "environment" : "globals"}
+          </button>
+        )}
+      </div>
+      {notice && <p aria-live="polite">{notice}</p>}
       <div className="varTable">
         <div className="variableRow head">
           <span>On</span>

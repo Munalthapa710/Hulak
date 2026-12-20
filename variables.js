@@ -1,17 +1,12 @@
 import { fieldRows, graphFields, rawTypes } from "./body.js";
 import { pathTemplate } from "./path-params.js";
+import { dynamic } from "./dynamic-values.js";
+export { dynamic };
 export const scopes = ["Global", "Collection", "Environment"];
 export const protectedKey = (k) =>
   /token|pass(word|wd)?|secret|auth|cookie|api[-_]?key|private[-_]?key|credential/i.test(
     k,
   );
-export const dynamic = {
-  $guid: () => crypto.randomUUID(),
-  $randomUUID: () => crypto.randomUUID(),
-  $timestamp: () => String(Math.floor(Date.now() / 1000)),
-  $isoTimestamp: () => new Date().toISOString(),
-  $randomInt: () => String(Math.floor(Math.random() * 1001)),
-};
 export function checkRows(rows, publicOnly = false) {
   if (!Array.isArray(rows) || rows.length > 500)
     throw Error("Use up to 500 variables.");
@@ -147,8 +142,7 @@ export function curl(r) {
         parts.push(
           "--header",
           quote(
-            "Content-Type: " +
-              (rawTypes[r.bodyMode] || "application/json"),
+            "Content-Type: " + (rawTypes[r.bodyMode] || "application/json"),
           ),
         );
       let body = r.body;

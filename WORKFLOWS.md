@@ -1,5 +1,17 @@
 # Relay workflow audit
 
+### Variables and request shortcuts
+
+Type `{{` in the URL, query or path parameters, headers, raw body, form fields or bearer token field. Filter by name, use the arrow keys and Enter or Tab, or click a suggestion. Escape closes the list. The scope badge shows which value wins. Open **View variables** on the right to search, inspect the request's references and edit an ordinary value. Private values stay masked. The [Postman environments guide](https://learning.postman.com/docs/use/send-requests/variables/managing-environments) describes the corresponding scope and lookup behavior.
+
+Use **Import** for [Postman environment or globals JSON](https://learning.postman.com/latest-v-12/docs/getting-started/importing-and-exporting/exporting-data), or import and export from **Variables**. Review the draft, then choose **Save variables**. Closing it discards the import. The importer adds a numbered suffix for a duplicate environment and skips existing global names, unsupported keys and complex values. Imported values start in Browser or Session storage. A file marked secret, a protected name or a detected credential reference uses Session storage. Exports exclude detected credentials and session values. Review ordinary values for sensitive content before sharing any file.
+
+Relay supports 79 [dynamic variables](https://learning.postman.com/latest-v-12/docs/tests-and-scripts/write-scripts/variables-list) in request templates and in `pm.variables.replaceIn()`. Type `{{$random` to see the available names. The built-in generators use small synthetic datasets and example domains. Their distributions and vocabulary differ from Postman's.
+
+Paste a cURL command in the URL field to preview a new request. The command is parsed locally and never runs in a shell. **Save request as** (Ctrl+Shift+S or Cmd+Shift+S) creates a copy and saves the workspace, including other pending edits. Files and session credentials must be selected again on the copy.
+
+### Coverage
+
 This review covers the local React client, request builder, collection converters and browser tests. It uses the supplied screenshots and Postman documentation for [request bodies](https://learning.postman.com/docs/use/send-requests/create-requests/parameters/) and [response history](https://learning.postman.com/docs/use/send-requests/response-data/troubleshooting-api-requests). Relay retains its own branding. Verification used local fixtures and isolated browser sessions. Windows desktop automation failed to initialize, so the installed Postman client and its collections were never accessed.
 
 | Workflow | Available in Relay | Remaining differences |

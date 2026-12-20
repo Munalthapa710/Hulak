@@ -1,4 +1,5 @@
 import * as chai from "chai";
+import { dynamic as generators } from "./dynamic-values.js";
 import { renderTemplate } from "./visualizer.js";
 import { Validator } from "@cfworker/json-schema";
 import _ from "lodash";
@@ -81,19 +82,8 @@ function bundled(name) {
   );
 }
 function dynamic(name) {
-  switch (name) {
-    case "$timestamp":
-      return String(Math.floor(Date.now() / 1000));
-    case "$isoTimestamp":
-      return new Date().toISOString();
-    case "$guid":
-    case "$randomUUID":
-      return uuid.v4();
-    case "$randomInt":
-      return String(Math.floor(Math.random() * 1001));
-    default:
-      return undefined;
-  }
+  if (name === "$guid" || name === "$randomUUID") return uuid.v4();
+  return Object.hasOwn(generators, name) ? generators[name]() : undefined;
 }
 
 function dict(input) {

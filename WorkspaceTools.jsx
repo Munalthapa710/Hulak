@@ -92,8 +92,15 @@ export function PaneDivider({ height, resize }) {
   );
 }
 
-export function RequestLocation({ r, groups, submit, folders, currentId }) {
-  const [name, setName] = useState(r.name);
+export function RequestLocation({
+  r,
+  groups,
+  submit,
+  folders,
+  currentId,
+  saveAs = false,
+}) {
+  const [name, setName] = useState(saveAs ? r.name + " copy" : r.name);
   const [group, setGroup] = useState(r.group);
   const [destination, setDestination] = useState(currentId);
   const invalid = !name.trim() || !group.trim();
@@ -104,6 +111,7 @@ export function RequestLocation({ r, groups, submit, folders, currentId }) {
         <input
           className="outline"
           aria-label="Destination request name"
+          autoFocus={saveAs}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -112,7 +120,7 @@ export function RequestLocation({ r, groups, submit, folders, currentId }) {
         Existing or new collection
         <input
           className="outline"
-          autoFocus
+          autoFocus={!saveAs}
           list="destinations"
           value={group}
           onChange={(e) => {
@@ -145,28 +153,35 @@ export function RequestLocation({ r, groups, submit, folders, currentId }) {
       <p>
         The destination determines collection variables and inherited
         authorization. Copies start without local files or session
-        authorization. Save the workspace to keep changes.
+        authorization.{" "}
+        {saveAs
+          ? "Saving the copy also saves pending workspace changes."
+          : "Save the workspace to keep changes."}
       </p>
       <div className="row">
         <button
-          className="outline"
+          className={saveAs ? "primary" : "outline"}
           disabled={invalid}
           onClick={() => submit(name.trim(), group.trim(), true, destination)}
         >
-          <Copy /> Create copy
+          <Copy /> {saveAs ? "Save as" : "Create copy"}
         </button>
-        <button
-          className="primary"
-          disabled={
-            invalid ||
-            (group.trim() === r.group &&
-              name.trim() === r.name &&
-              destination === currentId)
-          }
-          onClick={() => submit(name.trim(), group.trim(), false, destination)}
-        >
-          <FolderInput /> Move or rename
-        </button>
+        {!saveAs && (
+          <button
+            className="primary"
+            disabled={
+              invalid ||
+              (group.trim() === r.group &&
+                name.trim() === r.name &&
+                destination === currentId)
+            }
+            onClick={() =>
+              submit(name.trim(), group.trim(), false, destination)
+            }
+          >
+            <FolderInput /> Move or rename
+          </button>
+        )}
       </div>
     </>
   );

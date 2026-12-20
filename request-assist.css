@@ -1,0 +1,217 @@
+body .varSuggest {
+  background: var(--surface);
+  color: var(--ink);
+  width: min(358px, calc(100vw - 16px));
+  max-height: min(213px, 45vh);
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 22px #0006;
+  border-radius: 7px;
+  position: fixed;
+  z-index: 7;
+  overscroll-behavior: contain;
+  font-size: 12px;
+}
+.varSuggest button,
+.varPane .varIdentity,
+.varPane .varShown {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: transparent;
+  padding: 6px;
+  border-radius: 4px;
+}
+.varSuggest button:hover,
+.varPane .quickValue button:enabled:hover {
+  background: var(--raised);
+}
+.varSuggest button[aria-selected="true"] {
+  background: #304464;
+}
+.varSuggest button span:nth-child(2),
+.varPane .varIdentity span:nth-child(2),
+.varPane .varShown span,
+.varSuggest small {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  display: block;
+  min-width: 0;
+}
+.varSuggest small,
+.varPane small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.varSuggest small {
+  max-width: 56%;
+}
+.scopeBadge {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  flex: none;
+  font:
+    bold 11px "Segoe UI",
+    sans-serif;
+  color: #d3c1ff;
+  background: #523d78;
+}
+.badgeEnvironment {
+  color: #a9efd2;
+  background: #25543f;
+}
+.badgeCollection,
+.badgeFolder {
+  color: #ffe595;
+  background: #815800;
+}
+.badgeGlobal {
+  color: #afdaff;
+  background: #274c7f;
+}
+.badgeUnresolved {
+  color: #ffbbb3;
+  background: #793c34;
+}
+body .overlay.varDrawer {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: #0002;
+  top: var(--top);
+  bottom: var(--bottom);
+  height: auto;
+}
+body .varDrawer .dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(370px, 100vw);
+  max-height: 100%;
+  height: 100%;
+  gap: 12px;
+  border-radius: 0;
+  padding: 12px 14px;
+  box-shadow: -6px 0 24px #0004;
+  overflow: hidden;
+}
+.varPane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+}
+body .varPane label.varSearch {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  height: 30px;
+  padding: 0 8px;
+  gap: 8px;
+  color: var(--muted);
+}
+.varPane .varSearch:focus-within {
+  outline: 1px solid var(--accent);
+}
+body .varPane label.varSearch input,
+body .varPane #urlValueHint input {
+  border: none;
+  background: none;
+  outline: none;
+  padding: 0;
+  height: 26px;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.varGroups {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.varGroups details {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 5px;
+}
+.varGroups summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 4px;
+}
+.varGroups details[open] summary svg {
+  transform: rotate(90deg);
+}
+.varGroups summary small {
+  margin-right: 5px;
+}
+.varGroups p {
+  margin: 6px 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.varPane .quickValue {
+  padding: 2px 0 6px;
+}
+.varPane .varShown {
+  margin-left: 24px;
+  width: calc(100% - 24px);
+  font:
+    12px Consolas,
+    monospace;
+  color: var(--accent);
+  justify-content: space-between;
+}
+.varPane .varShown svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--muted);
+}
+.varPane .varMissing {
+  color: var(--danger);
+}
+.varPane .quickValue button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.varPane #urlValueHint {
+  padding: 2px 8px;
+  margin: 2px 0 4px;
+}
+.varPane .quickValue select {
+  width: 100%;
+}
+.varPane .quickValue small {
+  overflow-wrap: anywhere;
+}
+.variableIO {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+body .dialog .variableIO button {
+  font-size: 12px;
+  color: var(--accent);
+}
+body .dialog .variableIO input[hidden] {
+  display: none;
+}
+main article .crumb .saveAsShortcut {
+  padding: 4px;
+  margin-left: -6px;
+  flex: none;
+}

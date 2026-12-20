@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { parseCurl } from "./curl-import.js";
 
-export function CurlImport({ group, onImport }) {
-  const [text, setText] = useState("");
+export function CurlImport({ group, onImport, initial = "" }) {
+  const [text, setText] = useState(initial);
   let preview, error;
   if (text.trim()) {
     try {
