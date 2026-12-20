@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useLayoutEffect, useMemo } from "react";
 import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
 import { bodyModes, fieldRows, graphFields } from "./body.js";
 import "./body.css";
@@ -210,6 +210,75 @@ function GraphEditor({ body, change, view }) {
   );
 }
 
+// Tokenize incomplete JSON too. Keep punctuation and whitespace verbatim.
+function highlightBody(text) {
+  const tokens =
+    /"(?:[^"\\\n]|\\[^\n])*"?|\{\{[^{}\n]*\}\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
+  const parts = [];
+  let end = 0;
+  for (const match of text.matchAll(tokens)) {
+    // Avoid mounting thousands of spans for large generated payloads.
+    if (parts.length > 12000) return text;
+    const start = match.index;
+    if (start > end) parts.push(text.slice(end, start));
+    end = start + match[0].length;
+    let next = end;
+    while (next < text.length && /\s/.test(text[next])) next++;
+    const key = match[0][0] === '"' && text[next] === ":";
+    parts.push(
+      <span key={start} className={key ? "jsonKey" : "jsonValue"}>
+        {match[0]}
+      </span>,
+    );
+  }
+  parts.push(text.slice(end));
+  return parts;
+}
+
+function JsonBody({ children }) {
+  const input = useRef(null),
+    mirror = useRef(null),
+    gutter = useRef(null);
+  const text = children.props.value.replace(/\r\n?/g, "\n");
+  const highlighted = useMemo(() => highlightBody(text), [text]);
+  const lines = useMemo(() => {
+    const count = text.split("\n").length;
+    return Array.from({ length: count }, (_, i) => i + 1).join("\n");
+  }, [text]);
+  function sync() {
+    const { scrollTop, scrollLeft, clientWidth, clientHeight } = input.current;
+    mirror.current.style.width = clientWidth + "px";
+    mirror.current.style.height = clientHeight + "px";
+    gutter.current.style.height = clientHeight + "px";
+    mirror.current.scrollTop = gutter.current.scrollTop = scrollTop;
+    mirror.current.scrollLeft = scrollLeft;
+  }
+  useLayoutEffect(sync, [text]);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(sync);
+    observer.observe(input.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="jsonBody">
+      <div className="jsonLines" ref={gutter} aria-hidden="true">
+        {lines}
+      </div>
+      <div className="jsonSource">
+        <div className="jsonMirror" ref={mirror} aria-hidden="true">
+          {highlighted}
+          {text.endsWith("\n") && "\u200b"}
+        </div>
+        {React.cloneElement(children, {
+          ref: input,
+          onScroll: sync,
+          wrap: "off",
+        })}
+      </div>
+    </div>
+  );
+}
+
 function RequestBody({ r, change, view, files = {}, setFiles }) {
   const [error, F] = useState("");
   const mode = r.bodyMode || "json",
@@ -275,6 +344,7 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
       );
     }
   }
+  const RawEditor = mode === "json" ? JsonBody : React.Fragment;
   return (
     <>
       <div className="request-toolbar">
@@ -322,19 +392,21 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
           save={(file) => setFiles({ 0: file })}
         />
       ) : !form ? (
-        <textarea
-          aria-label="Request body"
-          spellCheck={false}
-          readOnly={view}
-          value={r.body}
-          placeholder={
-            mode === "json" ? '{ "name": "{{name}}" }' : "Enter text"
-          }
-          onChange={(e) => {
-            change({ body: e.target.value });
-            F("");
-          }}
-        />
+        <RawEditor>
+          <textarea
+            aria-label="Request body"
+            spellCheck={false}
+            readOnly={view}
+            value={r.body}
+            placeholder={
+              mode === "json" ? '{ "name": "{{name}}" }' : "Enter text"
+            }
+            onChange={(e) => {
+              change({ body: e.target.value });
+              F("");
+            }}
+          />
+        </RawEditor>
       ) : invalid ? (
         <p role="alert">
           Invalid form fields.

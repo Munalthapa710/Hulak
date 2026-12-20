@@ -11,6 +11,7 @@ import {
   ArrowUp,
   ArrowDown,
   FolderPlus,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ function Actions({
   create,
   rename,
   remove,
+  deleteCollection,
   step,
   configure,
 }) {
@@ -166,10 +168,20 @@ function Actions({
                 {renaming ? "Cancel rename" : "Rename folder"}
               </button>
             )}
-            {!entry.node.children.length && (
-              <button className="bad" onClick={() => run(remove)}>
-                Remove empty {entry.parent ? "folder" : "collection"}
+            {!entry.parent ? (
+              <button
+                type="button"
+                className="bad"
+                onClick={() => run(deleteCollection)}
+              >
+                <Trash2 /> Delete collection
               </button>
+            ) : (
+              !entry.node.children.length && (
+                <button className="bad" onClick={() => run(remove)}>
+                  Remove empty folder
+                </button>
+              )
             )}
           </>
         )}
@@ -192,6 +204,7 @@ export function CollectionTree({
   add,
   readOnly,
   commit,
+  deleteCollection,
   configure,
   searching,
   toast,
@@ -446,6 +459,9 @@ export function CollectionTree({
           create={(value) => modifyFolder("create", value)}
           rename={(value) => modifyFolder("rename", value)}
           remove={() => modifyFolder("remove")}
+          deleteCollection={() => {
+            if (deleteCollection(chosen.node)) show(null);
+          }}
         />
       )}
     </>

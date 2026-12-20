@@ -96,6 +96,69 @@ try {
     .filter({ hasText: "List users" })
     .waitFor();
   assert.equal(await blank.locator(".tree .containerName").count(), 3);
+  await blank
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  await blank.getByLabel("Body type").selectOption("json");
+  const bodyInput = blank.getByLabel("Request body", { exact: true });
+  const payload = JSON.stringify(
+    {
+      name: 'Jane "test"',
+      id: -42,
+      active: true,
+      list: Array(50).fill(null),
+      long: "x".repeat(240),
+    },
+    null,
+    2,
+  );
+  await bodyInput.fill(payload);
+  const mirror = blank.locator(".jsonMirror");
+  assert.equal(await mirror.textContent(), payload);
+  assert.equal(
+    await mirror
+      .locator(".jsonKey")
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(133, 213, 255)",
+  );
+  assert.equal(
+    await mirror
+      .locator(".jsonValue")
+      .first()
+      .evaluate((el) => getComputedStyle(el).color),
+    "rgb(255, 145, 123)",
+  );
+  assert.equal(
+    await blank.locator(".jsonLines").textContent(),
+    payload
+      .split("\n")
+      .map((_, i) => i + 1)
+      .join("\n"),
+  );
+  await bodyInput.evaluate((el) => {
+    el.scrollTop = 520;
+    el.scrollLeft = 105;
+  });
+  await blank.waitForFunction(() => {
+    const input = document.querySelector(".jsonBody textarea");
+    const mirror = document.querySelector(".jsonMirror");
+    return (
+      input.scrollTop > 0 &&
+      input.scrollLeft > 0 &&
+      input.scrollTop === mirror.scrollTop &&
+      input.scrollLeft === mirror.scrollLeft &&
+      input.scrollTop === document.querySelector(".jsonLines").scrollTop
+    );
+  });
+  assert.equal(await bodyInput.inputValue(), payload);
+  await bodyInput.fill('{"name": "in progress');
+  assert.equal(
+    await mirror.locator(".jsonValue").textContent(),
+    '"in progress',
+  );
+  await bodyInput.fill("");
   await click(blank, "Auth");
   await blank.getByLabel("Auth type").selectOption("bearer");
   const token = blank.getByLabel("Token", { exact: true });
@@ -132,6 +195,31 @@ try {
       () => !JSON.stringify(localStorage).includes("dummy-second"),
     ),
   );
+  await click(blank, "Organize Users");
+  blank.once("dialog", async (d) => {
+    assert.match(d.message(), /Users.*5 requests/);
+    await d.dismiss();
+  });
+  await click(blank, "Delete collection");
+  assert.equal(await blank.locator(".tree .containerName").count(), 3);
+  for (const group of ["Users", "Projects", "My collection"]) {
+    if (group !== "Users") await click(blank, "Organize " + group);
+    blank.once("dialog", (d) => d.accept());
+    await click(blank, "Delete collection");
+    await blank
+      .getByRole("button", { name: "Organize " + group, exact: true })
+      .waitFor({ state: "detached" });
+    if (group === "Users") {
+      assert.equal(await blank.locator(".tree .containerName").count(), 2);
+      assert.equal(
+        await blank.getByLabel("Request name").inputValue(),
+        "New request",
+      );
+    }
+  }
+  await click(blank, "Save");
+  await blank.reload();
+  await blank.getByText("Start your workspace").waitFor();
   await blank.close();
   await demoPage.addStyleTag({ content: "button{transition:none!important}" });
   const response = demoPage.waitForResponse(base + "/api/demo?limit=3&page=1");

@@ -437,6 +437,46 @@ function App({ user }) {
     set(organize(next, tree));
     D(true);
   }
+  function deleteCollection(root) {
+    if (view || saving || !layout.includes(root)) return false;
+    const remaining = items.filter((i) => i.group !== root.name);
+    const count = items.length - remaining.length;
+    if (shared && !remaining.length)
+      throw Error(
+        "Team workspaces need one request. Add a request in another collection first.",
+      );
+    if (
+      !confirm(
+        `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? Save the workspace to keep this change.`,
+      )
+    )
+      return false;
+    const removed = new Set(entries([root]).map((entry) => entry.id));
+    const keep = (id) => !removed.has(id);
+    const prune = (prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([id]) => keep(id)));
+    update(
+      remaining,
+      layout.filter((node) => node.id !== root.id),
+    );
+    setPolicies(prune);
+    setFiles(prune);
+    R(prune);
+    Examples(prune);
+    C((prev) => prev.filter(keep));
+    setTabs((prev) => prev.filter(keep));
+    if (!keep(r.id)) {
+      select(remaining[0]?.id);
+      T("Params");
+      O("Body");
+      expandPane(false);
+      if (remaining.length) reveal(remaining[0].id);
+    }
+    F("");
+    filterStars(false);
+    toast("Collection removed. Save to keep this change.");
+    return true;
+  }
   function place(next, item, parentId, copyOf) {
     const before = organize(next, layout);
     const after = parentId ? moveNode(before, item.id, parentId) : before;
@@ -877,6 +917,15 @@ function App({ user }) {
         <section className="emptyWorkspace">
           <Layers size={32} />
           <h1>Start your workspace</h1>
+          {dirty && (
+            <button
+              className="outline"
+              disabled={saving}
+              onClick={() => save()}
+            >
+              <Save /> Save
+            </button>
+          )}
           <button className="primary" onClick={() => add("My collection")}>
             <Plus /> New request
           </button>
@@ -1182,6 +1231,7 @@ function App({ user }) {
               </p>
             ) : (
               <CollectionTree
+                deleteCollection={deleteCollection}
                 {...{
                   doc,
                   nodes,
