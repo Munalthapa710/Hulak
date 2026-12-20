@@ -1,4 +1,42 @@
+export const rawTypes = {
+  text: "text/plain",
+  javascript: "application/javascript",
+  json: "application/json",
+  html: "text/html",
+  xml: "application/xml",
+};
+
+// Strip JSON comments outside quoted strings, before inserting variable values.
+export function stripComments(source) {
+  let result = "",
+    start = 0,
+    quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    if (quoted && source[i] === "\\") {
+      i++;
+      continue;
+    }
+    if (source[i] === '"') quoted = !quoted;
+    if (quoted || source[i] !== "/") continue;
+    const next = source[i + 1];
+    if (next !== "/" && next !== "*") continue;
+    result += source.slice(start, i) + " ";
+    if (next === "*") {
+      i = source.indexOf("*/", i + 2);
+      if (i < 0) throw Error("Unclosed JSON comment.");
+      i++;
+    } else {
+      while (i + 1 < source.length && !/[\r\n]/.test(source[i + 1])) i++;
+    }
+    start = i + 1;
+  }
+  return result + source.slice(start);
+}
+
 export const bodyModes = {
+  javascript: "JavaScript",
+  html: "HTML",
+  xml: "XML",
   none: "None",
   json: "JSON",
   text: "Raw text",
@@ -95,9 +133,11 @@ export function prepareBody(r, headers, expand, files = {}) {
     else setType("application/x-www-form-urlencoded;charset=UTF-8");
     return result;
   }
-  const raw = expand(r.body || "");
+  const raw = expand(
+    mode === "json" ? stripComments(r.body || "") : r.body || "",
+  );
   if (!raw) return;
-  setType(mode === "text" ? "text/plain;charset=UTF-8" : "application/json");
+  setType(mode === "text" ? "text/plain;charset=UTF-8" : rawTypes[mode]);
   if (/(?:\/|\+)json(?:\s*;|$)/i.test(headers.get("Content-Type")))
     JSON.parse(raw);
   return raw;
@@ -128,8 +168,8 @@ export function importBody(body) {
   return {
     body: raw,
     bodyMode: language
-      ? language === "json"
-        ? "json"
+      ? Object.hasOwn(rawTypes, language)
+        ? language
         : "text"
       : /^\s*[[{]/.test(raw) || !raw
         ? "json"
@@ -157,6 +197,6 @@ export function exportBody(r) {
   return {
     mode: "raw",
     raw: r.body,
-    options: { raw: { language: mode === "text" ? "text" : "json" } },
+    options: { raw: { language: mode } },
   };
 }

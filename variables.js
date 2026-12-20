@@ -1,4 +1,4 @@
-import { fieldRows, graphFields } from "./body.js";
+import { fieldRows, graphFields, rawTypes } from "./body.js";
 import { pathTemplate } from "./path-params.js";
 export const scopes = ["Global", "Collection", "Environment"];
 export const protectedKey = (k) =>
@@ -148,7 +148,7 @@ export function curl(r) {
           "--header",
           quote(
             "Content-Type: " +
-              (r.bodyMode === "text" ? "text/plain" : "application/json"),
+              (rawTypes[r.bodyMode] || "application/json"),
           ),
         );
       let body = r.body;

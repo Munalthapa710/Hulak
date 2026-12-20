@@ -248,6 +248,99 @@ export function RequestTabs({
     </div>
   );
 }
+export function downloadResponse(result) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(result.file);
+  a.download = result.filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+export function ResponseTable({ raw }) {
+  const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState(null);
+  const data = React.useMemo(() => {
+    try {
+      const json = JSON.parse(raw);
+      const list = Array.isArray(json)
+        ? json
+        : (Object.values(json ?? {}).find(Array.isArray) ?? [json]);
+      const rows = list
+        .slice(0, 500)
+        .map((row) =>
+          row && typeof row === "object" && !Array.isArray(row)
+            ? row
+            : { value: row },
+        );
+      const columns = [...new Set(rows.flatMap(Object.keys))].slice(0, 32);
+      return { rows, columns, total: list.length };
+    } catch {
+      return null;
+    }
+  }, [raw]);
+  if (!data) return <p>Table view requires a JSON response.</p>;
+  const cell = (row, key) =>
+    !Object.hasOwn(row, key)
+      ? ""
+      : typeof row[key] === "string"
+        ? row[key]
+        : JSON.stringify(row[key]);
+  const filtered = data.rows.filter(
+    (row) =>
+      !filter ||
+      data.columns.some((key) =>
+        cell(row, key).toLowerCase().includes(filter.toLowerCase()),
+      ),
+  );
+  if (sort)
+    filtered.sort(
+      (a, b) =>
+        cell(a, sort.key).localeCompare(cell(b, sort.key), undefined, {
+          numeric: true,
+        }) * sort.order,
+    );
+  return (
+    <div className="responseTable">
+      <div>
+        <input
+          aria-label="Filter response table"
+          placeholder="Filter rows"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <small>
+          {filtered.length} of {data.total} rows · up to 500 rows and 32 columns
+        </small>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            {data.columns.map((key) => (
+              <th key={key}>
+                <button
+                  onClick={() =>
+                    setSort({ key, order: sort?.key === key ? -sort.order : 1 })
+                  }
+                >
+                  {key}
+                  {sort?.key === key ? (sort.order === 1 ? " ↑" : " ↓") : ""}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {filtered.map((row, index) => (
+            <tr key={index}>
+              {data.columns.map((key) => (
+                <td key={key}>{cell(row, key)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 export function ResponseTools({ result, query, Q, wrap, W }) {
   return (
     <>
@@ -263,13 +356,7 @@ export function ResponseTools({ result, query, Q, wrap, W }) {
       <button
         title="Download response"
         disabled={!result?.file?.size}
-        onClick={() => {
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(result.file);
-          a.download = result.filename;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        }}
+        onClick={() => downloadResponse(result)}
       >
         <Download />
       </button>

@@ -1,7 +1,13 @@
 import { confirmDialog } from "./dialogs.js";
-import React, { useState, useRef, useLayoutEffect, useMemo } from "react";
+import React, {
+  useState,
+  useRef,
+  useLayoutEffect,
+  useMemo,
+  useEffect,
+} from "react";
 import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
-import { bodyModes, fieldRows, graphFields } from "./body.js";
+import { bodyModes, fieldRows, graphFields, rawTypes } from "./body.js";
 import "./body.css";
 import { headerRows, editHeaders, editHeaderText } from "./request-fields.js";
 
@@ -162,7 +168,8 @@ function GraphEditor({ body, change, view }) {
         {!view && (
           <button
             onClick={async () => {
-              if (await confirmDialog("Clear invalid GraphQL data?")) change({ body: "" });
+              if (await confirmDialog("Clear invalid GraphQL data?"))
+                change({ body: "" });
             }}
           >
             Reset GraphQL
@@ -212,7 +219,30 @@ function GraphEditor({ body, change, view }) {
 }
 
 // Tokenize incomplete JSON too. Keep punctuation and whitespace verbatim.
-function highlightBody(text) {
+function highlightBody(text, mode) {
+  if (mode === "text") return text;
+  if (mode !== "json") {
+    const pattern =
+      mode === "javascript"
+        ? /"[^"\n]*"|'[^'\n]*'|\b(?:const|var|let|function|return|if|else|true|false|null|new|async|await|\d+)\b/g
+        : /<\/?[\w:.-]+|\b[\w:.-]+(?=\s*=)|"[^"\n]*"|'[^'\n]*'|\/?>/g;
+    const nodes = [];
+    let pos = 0;
+    for (const m of text.matchAll(pattern)) {
+      if (nodes.length > 12000) return text;
+      nodes.push(
+        text.slice(pos, m.index),
+        <span
+          key={m.index}
+          className={/^["'\d]/.test(m[0]) ? "jsonValue" : "jsonKey"}
+        >
+          {m[0]}
+        </span>,
+      );
+      pos = m.index + m[0].length;
+    }
+    return [...nodes, text.slice(pos)];
+  }
   const tokens =
     /"(?:[^"\\\n]|\\[^\n])*"?|\{\{[^{}\n]*\}\}|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(?:true|false|null)\b/g;
   const parts = [];
@@ -236,12 +266,12 @@ function highlightBody(text) {
   return parts;
 }
 
-function JsonBody({ children }) {
+function RawBody({ children, mode }) {
   const input = useRef(null),
     mirror = useRef(null),
     gutter = useRef(null);
   const text = children.props.value.replace(/\r\n?/g, "\n");
-  const highlighted = useMemo(() => highlightBody(text), [text]);
+  const highlighted = useMemo(() => highlightBody(text, mode), [text, mode]);
   const lines = useMemo(() => {
     const count = text.split("\n").length;
     return Array.from({ length: count }, (_, i) => i + 1).join("\n");
@@ -280,7 +310,99 @@ function JsonBody({ children }) {
   );
 }
 
-function RequestBody({ r, change, view, files = {}, setFiles }) {
+function formatXML(source) {
+  if (/<!DOCTYPE/i.test(source)) throw Error();
+  const doc = new DOMParser().parseFromString(source, "application/xml");
+  if (doc.querySelector("parsererror")) throw Error();
+  function indent(node, depth) {
+    if (depth > 80 || node.getAttribute("xml:space") === "preserve") return;
+    const nodes = Array.from(node.childNodes);
+    if (
+      !node.children.length ||
+      nodes.some(
+        (n) => n.nodeType === 4 || (n.nodeType === 3 && n.nodeValue.trim()),
+      )
+    )
+      return;
+    const pad = "\n" + "  ".repeat(depth);
+    for (const child of nodes) {
+      if (child.nodeType === 3) {
+        child.remove();
+        continue;
+      }
+      node.insertBefore(doc.createTextNode(pad + "  "), child);
+      if (child.nodeType === 1) indent(child, depth + 1);
+    }
+    node.append(doc.createTextNode(pad));
+  }
+  indent(doc.documentElement, 0);
+  const declaration = source.match(/^<\?xml\s[^?]*\?>/)?.[0];
+  return (
+    (declaration ? declaration + "\n" : "") +
+    new XMLSerializer().serializeToString(doc)
+  );
+}
+
+function SchemaCheck({ body, schema, setSchema }) {
+  const [message, report] = useState("");
+  const job = useRef(null);
+  useEffect(() => {
+    report("");
+    return () => job.current?.();
+  }, [schema, body]);
+  function validate() {
+    job.current?.();
+    const worker = new Worker(
+      new URL("./body-schema.worker.js", import.meta.url),
+      { type: "module" },
+    );
+    const timer = setTimeout(() => finish("Validation timed out."), 3000);
+    const stop = () => {
+      clearTimeout(timer);
+      worker.terminate();
+    };
+    function finish(text) {
+      stop();
+      report(text);
+    }
+    job.current = stop;
+    worker.onmessage = (e) => finish(e.data);
+    worker.onerror = () => finish("Unable to run the schema validator.");
+    report("Checking…");
+    worker.postMessage({ body, schema });
+  }
+  return (
+    <div className="bodySchema">
+      <div>
+        <strong>JSON Schema · draft 7</strong>
+        <small>Session only · checks the unexpanded body</small>
+        <button onClick={validate} disabled={!schema.trim()}>
+          Validate body
+        </button>
+      </div>
+      <textarea
+        aria-label="JSON Schema"
+        spellCheck={false}
+        maxLength={100000}
+        placeholder='{"type":"object","required":["name"]}'
+        value={schema}
+        onChange={(e) => setSchema(e.target.value)}
+      />
+      {message && <div role="status">{message}</div>}
+    </div>
+  );
+}
+
+function RequestBody({
+  r,
+  change,
+  view,
+  files = {},
+  setFiles,
+  schema = "",
+  setSchema,
+}) {
+  const [schemaOpen, showSchema] = useState(false);
   const [error, F] = useState("");
   const mode = r.bodyMode || "json",
     multipart = mode === "formdata",
@@ -295,8 +417,8 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
     }
   async function switchMode(next) {
     const keepRaw =
-      ["json", "text", "none"].includes(mode) &&
-      ["json", "text", "none"].includes(next);
+      (Object.hasOwn(rawTypes, mode) || mode === "none") &&
+      (Object.hasOwn(rawTypes, next) || next === "none");
     const keepRows =
       form && ["formdata", "urlencoded"].includes(next) && !invalid;
     const loseFiles =
@@ -305,9 +427,9 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
       ((!keepRaw && !keepRows && r.body && r.body !== "[]") ||
         loseFiles ||
         Object.values(files).some(Boolean)) &&
-      !await confirmDialog(
+      !(await confirmDialog(
         "Changing format will clear incompatible fields and file selections. Continue?",
-      )
+      ))
     )
       return;
     F("");
@@ -337,30 +459,64 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
   }
   function format() {
     try {
-      change({ body: JSON.stringify(JSON.parse(r.body), null, 2) });
+      change({
+        body:
+          mode === "xml"
+            ? formatXML(r.body)
+            : JSON.stringify(JSON.parse(r.body), null, 2),
+      });
       F("");
     } catch {
       F(
-        "Enter valid JSON before formatting. Unquoted variables are resolved only on send.",
+        mode === "xml"
+          ? "Enter well-formed XML without a DOCTYPE."
+          : "Enter valid JSON before formatting. Unquoted variables are resolved only on send.",
       );
     }
   }
-  const RawEditor = mode === "json" ? JsonBody : React.Fragment;
+  const raw = Object.hasOwn(rawTypes, mode);
+  const lastRaw = useRef(raw ? mode : "json");
+  useEffect(() => {
+    if (raw) lastRaw.current = mode;
+  }, [mode, raw]);
   return (
     <>
-      <div className="request-toolbar">
-        <select
-          aria-label="Body type"
-          value={mode}
-          disabled={view}
-          onChange={(e) => switchMode(e.target.value)}
-        >
-          {Object.entries(bodyModes).map(([key, label]) => (
-            <option key={key} value={key}>
+      <div className="request-toolbar bodyModes">
+        <div className="bodyChoices" role="radiogroup" aria-label="Body format">
+          {Object.entries({
+            none: "none",
+            formdata: "form-data",
+            urlencoded: "x-www-form-urlencoded",
+            raw: "raw",
+            binary: "binary",
+            graphql: "GraphQL",
+          }).map(([id, label]) => (
+            <label key={id}>
+              <input
+                type="radio"
+                name="body-kind"
+                disabled={view}
+                checked={id === "raw" ? raw : mode === id}
+                onChange={() => switchMode(id === "raw" ? lastRaw.current : id)}
+              />
               {label}
-            </option>
+            </label>
           ))}
-        </select>
+        </div>
+        {raw && (
+          <select
+            aria-label="Body type"
+            value={mode}
+            disabled={view}
+            onChange={(e) => switchMode(e.target.value)}
+          >
+            {Object.keys(rawTypes).map((key) => (
+              <option key={key} value={key}>
+                {key === "text" ? "Text" : bodyModes[key]}
+              </option>
+            ))}
+          </select>
+        )}
         <small>
           {["GET", "HEAD"].includes(r.method)
             ? "Ignored for " + r.method
@@ -368,10 +524,22 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
               ? "Files stay in this session"
               : ""}
         </small>
-        {mode === "json" && !view && (
-          <button onClick={format} disabled={!r.body}>
+        {mode === "json" && (
+          <button
+            aria-expanded={schemaOpen}
+            onClick={() => showSchema(!schemaOpen)}
+          >
+            Schema
+          </button>
+        )}
+        {["json", "xml"].includes(mode) && !view && (
+          <button
+            onClick={format}
+            disabled={!r.body}
+            title="Beautify (Ctrl+Alt+B)"
+          >
             <Braces />
-            Format
+            Beautify
           </button>
         )}
         {form && !view && !invalid && (
@@ -382,6 +550,9 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
         )}
       </div>
       {error && <p role="alert">{error}</p>}
+      {schemaOpen && mode === "json" && (
+        <SchemaCheck body={r.body} schema={schema} setSchema={setSchema} />
+      )}
       {mode === "none" ? (
         <p>No body will be sent.</p>
       ) : mode === "graphql" ? (
@@ -393,9 +564,21 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
           save={(file) => setFiles({ 0: file })}
         />
       ) : !form ? (
-        <RawEditor>
+        <RawBody mode={mode}>
           <textarea
             aria-label="Request body"
+            onKeyDown={(e) => {
+              if (
+                !view &&
+                ["json", "xml"].includes(mode) &&
+                e.altKey &&
+                (e.ctrlKey || e.metaKey) &&
+                e.code === "KeyB"
+              ) {
+                e.preventDefault();
+                format();
+              }
+            }}
             spellCheck={false}
             readOnly={view}
             value={r.body}
@@ -407,7 +590,7 @@ function RequestBody({ r, change, view, files = {}, setFiles }) {
               F("");
             }}
           />
-        </RawEditor>
+        </RawBody>
       ) : invalid ? (
         <p role="alert">
           Invalid form fields.

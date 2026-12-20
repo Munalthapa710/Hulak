@@ -1,4 +1,4 @@
-import { fieldRows, graphFields } from "./body.js";
+import { fieldRows, graphFields, rawTypes } from "./body.js";
 import { protectedKey } from "./variables.js";
 import { pathTemplate } from "./path-params.js";
 
@@ -67,7 +67,11 @@ function bodyText(r) {
       "}"
     );
   }
-  if (r.bodyMode === "text" && !/^\s*[\[{]/.test(r.body)) {
+  if (
+    r.bodyMode !== "json" &&
+    rawTypes[r.bodyMode] &&
+    !/^\s*[\[{]/.test(r.body)
+  ) {
     return /(?:token|password|secret|api[-_]?key|authorization)\s*[:=]|(?:bearer|basic)\s+\S+/i.test(
       r.body,
     )
@@ -114,8 +118,8 @@ function template(r) {
   ) {
     headers.push([
       "Content-Type",
-      mode === "text"
-        ? "text/plain"
+      rawTypes[mode]
+        ? rawTypes[mode]
         : mode === "urlencoded"
           ? "application/x-www-form-urlencoded"
           : "application/json",

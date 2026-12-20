@@ -3,6 +3,41 @@ import assert from "node:assert/strict";
 import { prepareBody, importBody, exportBody, fieldRows } from "./body.js";
 const req = (bodyMode, body) => ({ method: "POST", bodyMode, body });
 const expand = (s) => s.replaceAll("{{name}}", "Maya & Ali");
+test("Raw Postman formats preserve language, body, and explicit content type", () => {
+  for (const [language, mime] of Object.entries({
+    javascript: "application/javascript",
+    html: "text/html",
+    xml: "application/xml",
+  })) {
+    const original = {
+      mode: "raw",
+      raw: "<x>{{name}}</x>",
+      options: { raw: { language } },
+    };
+    const request = { method: "POST", ...importBody(original) };
+    assert.deepEqual(exportBody(request), original);
+    const h = new Headers();
+    assert.equal(prepareBody(request, h, expand), "<x>Maya & Ali</x>");
+    assert.equal(h.get("content-type"), mime);
+    h.set("content-type", "application/custom");
+    prepareBody(request, h, expand);
+    assert.equal(h.get("content-type"), "application/custom");
+  }
+});
+test("JSON comments are removed before variable expansion, preserving quoted URLs", () => {
+  const payload = req(
+    "json",
+    '{/* {{unused}} */ "url":"https://example.test/x//y", // line\n "name":"{{name}}"}',
+  );
+  assert.deepEqual(JSON.parse(prepareBody(payload, new Headers(), expand)), {
+    url: "https://example.test/x//y",
+    name: "Maya & Ali",
+  });
+  assert.throws(
+    () => prepareBody(req("json", "{} /*"), new Headers(), expand),
+    /Unclosed/,
+  );
+});
 test("GraphQL queries and variables round-trip as Postman strings and send as JSON objects", () => {
   const source = {
     mode: "graphql",

@@ -71,6 +71,87 @@ async function register(p, email) {
   await click(p, "Create account");
 }
 try {
+  const probe = await browser.newPage({
+    viewport: { width: 1440, height: 870 },
+  });
+  probe.setDefaultTimeout(15000);
+  await probe.goto(base);
+  await click(probe, "New request");
+  await probe.getByLabel("Request name").fill("Relay fixture");
+  await probe.getByLabel("HTTP method").selectOption("POST");
+  const probeUrl = probe.getByLabel("Request URL");
+  await probeUrl.fill(base + "/api/demo");
+  await probe
+    .locator("article > .tabs")
+    .getByRole("button", { name: "Body", exact: true })
+    .click();
+  const probeBody = probe.getByLabel("Request body");
+  const formats = probe.getByLabel("Body type");
+  await probeBody.fill(
+    '{"name":"Probe","tags":["blue","orange"],"active":true}',
+  );
+  await click(probe, "Beautify");
+  const source = await probeBody.inputValue();
+  await click(probe, "Schema");
+  const schema = probe.getByLabel("JSON Schema", { exact: true });
+  await schema.fill('{"type":"object","required":["missing"]}');
+  await click(probe, "Validate body");
+  await probe.getByText(/Mismatch at/).waitFor();
+  await schema.fill('{"type":"object","required":["name"]}');
+  await click(probe, "Validate body");
+  await probe.getByText("Body matches schema.").waitFor();
+  await click(probe, "Schema");
+  await formats.selectOption("xml");
+  await probeBody.fill("<root><x>one</x><x>two</x></root>");
+  await click(probe, "Beautify");
+  assert.equal(
+    await probeBody.inputValue(),
+    "<root>\n  <x>one</x>\n  <x>two</x>\n</root>",
+  );
+  await probeBody.fill(source);
+  await formats.selectOption("json");
+  assert.deepEqual(
+    await probeBody.evaluate((el) => [
+      getComputedStyle(el).color,
+      getComputedStyle(el).backgroundColor,
+    ]),
+    ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"],
+  );
+  assert.ok(source.includes("\n"));
+  for (const format of ["html", "xml", "javascript", "text", "json"]) {
+    await formats.selectOption(format);
+    assert.equal(await probeBody.inputValue(), source);
+  }
+  if (process.env.RELAY_UI_CHECK)
+    await probe.screenshot({ path: "relay-request-check.png" });
+  let sentCount = 0;
+  probe.on("request", (request) => {
+    if (request.url().startsWith(base + "/api/")) sentCount++;
+  });
+  await click(probe, "Send");
+  await probe.locator(".badge").filter({ hasText: /201/ }).waitFor();
+  await probe.getByLabel("HTTP method").selectOption("GET");
+  await probeUrl.fill(base + "/api/bytes");
+  await click(probe, "Send options");
+  const saved = probe.waitForEvent("download");
+  await click(probe, "Send and Download");
+  assert.deepEqual(await readFile(await (await saved).path()), fixtureBytes);
+  const previous = probe.getByLabel("Response history");
+  await previous.selectOption({ index: 1 });
+  await probe.locator(".badge").filter({ hasText: /201/ }).waitFor();
+  await previous.selectOption({ index: 0 });
+  await probe.getByText(/Binary response/).waitFor();
+  assert.equal(sentCount, 2);
+  await probeUrl.fill(base + "/api/demo?limit=3&page=1");
+  await click(probe, "Send");
+  await probe.getByText("Maya Sharma", { exact: false }).first().waitFor();
+  await click(probe, "Table");
+  await probe.getByLabel("Filter response table").fill("Maya Sharma");
+  assert.equal(await probe.locator(".responseTable tbody tr").count(), 1);
+  await probe.close();
+  console.log(
+    "Raw format switching, direct download and offline response history passed",
+  );
   const demoPage = await browser.newPage();
   let automatic = 0;
   demoPage.on("request", (req) => {
@@ -165,7 +246,7 @@ try {
     '"in progress',
   );
   await bodyInput.fill("");
-  await click(blank, "Auth");
+  await click(blank, "Authorization");
   await blank.getByLabel("Auth type").selectOption("bearer");
   const token = blank.getByLabel("Token", { exact: true });
   await token.fill("literal-only");
@@ -219,7 +300,10 @@ try {
   );
   await click(blank, "Organize Users");
   await click(blank, "Delete collection");
-  assert.match(await blank.locator("dialog.relayConfirm p").innerText(), /Users.*5 requests/);
+  assert.match(
+    await blank.locator("dialog.relayConfirm p").innerText(),
+    /Users.*5 requests/,
+  );
   await respondToPopup(blank, "Cancel");
   assert.equal(await blank.locator(".tree .containerName").count(), 3);
   for (const group of ["Users", "Projects", "My collection"]) {
@@ -1071,7 +1155,7 @@ try {
     (await a.getByLabel("cURL template").inputValue()).includes("{{baseurl}}"),
   );
   await click(a, "Close");
-  await click(a, "Auth");
+  await click(a, "Authorization");
   await a.locator(".auth-editor select").first().waitFor();
   await click(a, "Tests");
   await a.getByLabel("Expected HTTP status").fill("200");
@@ -1082,7 +1166,10 @@ try {
   await click(a, "Save variable");
   await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo?id={{firstId}}");
   await click(a, "Send");
-  await a.locator(".references").getByRole("button", { name: "firstId", exact: true }).waitFor();
+  await a
+    .locator(".references")
+    .getByRole("button", { name: "firstId", exact: true })
+    .waitFor();
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click(a, "Request settings");
   await click(a, "Save current response");

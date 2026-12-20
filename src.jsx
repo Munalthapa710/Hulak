@@ -64,7 +64,14 @@ import { AuthEditor } from "./AuthEditor.jsx";
 import { hasAuthorization } from "./authorization.js";
 import { Assertions, Capture } from "./Assertions.jsx";
 import { runAssertions } from "./assertions.js";
-import { RequestTabs, Params, ResponseTools, Docs } from "./RequestTools.jsx";
+import {
+  RequestTabs,
+  Params,
+  ResponseTools,
+  Docs,
+  downloadResponse,
+  ResponseTable,
+} from "./RequestTools.jsx";
 import { CurlImport } from "./CurlImport.jsx";
 import { fromOpenApi } from "./openapi.js";
 import { pathParamsFor } from "./path-params.js";
@@ -82,7 +89,6 @@ import {
   Layers,
   Users,
   Save,
-  Send,
   Copy,
   Download,
   Upload,
@@ -258,6 +264,10 @@ function App({ user }) {
     [query, Q] = useState(null),
     [wrap, Wp] = useState(false),
     [responses, R] = useState({}),
+    [schemas, setSchemas] = useState({}),
+    [snapshots, setSnapshots] = useState([]),
+    [past, selectPast] = useState(""),
+    [sendOptions, toggleSendOptions] = useState(false),
     [busy, B] = useState(false),
     [notice, N] = useState(""),
     [mobile, L] = useState(false),
@@ -271,7 +281,11 @@ function App({ user }) {
     file = useRef();
   const r = items.find((i) => i.id === active) || items[0],
     view = shared && role === "viewer",
-    result = responses[r?.id];
+    previous = snapshots.filter(
+      (item) => item.id === r?.id && item.data !== responses[r?.id],
+    ),
+    selected = previous.find((item) => item.key === past),
+    result = selected?.data || responses[r?.id];
   function toast(s) {
     N(s);
     clearTimeout(timer.current);
@@ -311,6 +325,7 @@ function App({ user }) {
           );
           W(data.version);
           R({});
+          setSnapshots([]);
           setFiles({});
         }
         Z("Synced");
@@ -323,6 +338,7 @@ function App({ user }) {
             set(organize([]));
             savedItems.current = [];
             H([]);
+            setSnapshots([]);
             R({});
             publicRows([]);
             setFiles({});
@@ -428,9 +444,9 @@ function App({ user }) {
   async function approveMove(next, copyOf) {
     return (
       !changedScope(doc, next, policies, rows, copyOf) ||
-      await confirmDialog(
+      (await confirmDialog(
         "This move or copy changes the parent scope. Inherited authorization, variables and the resolved destination may change for all affected requests. Explicit overrides stay with moved items. Review before sending. Continue?",
-      )
+      ))
     );
   }
   function update(next, tree = layout) {
@@ -447,9 +463,9 @@ function App({ user }) {
         "Team workspaces need one request. Add a request in another collection first.",
       );
     if (
-      !await confirmDialog(
+      !(await confirmDialog(
         `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? Save the workspace to keep this change.`,
-      )
+      ))
     )
       return false;
     const removed = new Set(entries([root]).map((entry) => entry.id));
@@ -463,7 +479,9 @@ function App({ user }) {
     setPolicies(prune);
     setFiles(prune);
     R(prune);
+    setSnapshots((list) => list.filter((item) => keep(item.id)));
     Examples(prune);
+    setSchemas(prune);
     C((prev) => prev.filter(keep));
     setTabs((prev) => prev.filter(keep));
     if (!keep(r.id)) {
@@ -499,6 +517,8 @@ function App({ user }) {
     update(items.map((i) => (i === r ? { ...r, ...ch } : i)));
   }
   function open(i) {
+    selectPast("");
+    toggleSendOptions(false);
     reveal(i.id);
     expandPane(false);
     setTabs((prev) => [...new Set([...prev, r?.id, i.id].filter(Boolean))]);
@@ -576,8 +596,10 @@ function App({ user }) {
       G(false);
     }
   }
-  async function send(i, extraVars = {}, iteration = {}) {
+  async function send(i, extraVars = {}, iteration = {}, downloadFile = false) {
     if (busy) return;
+    selectPast("");
+    toggleSendOptions(false);
     B(true);
     O("Body");
     const controller = new AbortController();
@@ -626,7 +648,9 @@ function App({ user }) {
           hasAuthorization(auth) ||
           Object.keys(files[i.id] || {}).length ||
           JSON.stringify(outgoing).includes("{{")) &&
-        !await confirmDialog("Send private values to " + new URL(url).origin + "?")
+        !(await confirmDialog(
+          "Send private values to " + new URL(url).origin + "?",
+        ))
       )
         return;
       const start = performance.now(),
@@ -680,19 +704,30 @@ function App({ user }) {
         personal((prev) => ctx.save(prev));
         toast("Script values updated for this session");
       }
-      R((prev) => ({
-        ...prev,
-        [i.id]: {
-          ...data,
-          body,
-          time,
-          status: res.status + " " + res.statusText,
-          ok: res.ok,
-          headers: [...safeHeaders].map((pair) => pair.join(": ")).join("\n"),
-          test: outcome.summary,
-          pass: outcome.pass,
-        },
-      }));
+      const snapshot = {
+        ...data,
+        body,
+        time,
+        status: res.status + " " + res.statusText,
+        ok: res.ok,
+        headers: [...safeHeaders].map((pair) => pair.join(": ")).join("\n"),
+        test: outcome.summary,
+        pass: outcome.pass,
+      };
+      R((prev) => ({ ...prev, [i.id]: snapshot }));
+      if (downloadFile === true) downloadResponse(snapshot);
+      const record = {
+        id: i.id,
+        key: crypto.randomUUID(),
+        at: Date.now(),
+        data: snapshot,
+      };
+      setSnapshots((prev) => {
+        let bytes = 0;
+        return [record, ...prev]
+          .slice(0, 20)
+          .filter((item) => (bytes += item.data.size) <= 6000000);
+      });
       const { id, name, method, group } = i;
       H((prev) =>
         [
@@ -750,9 +785,9 @@ function App({ user }) {
   async function download() {
     if (
       items.some((r) => r.preScript || r.postScript) &&
-      !await confirmDialog(
+      !(await confirmDialog(
         "Export includes script source. Check it for secrets before sharing. Other clients may execute these scripts automatically. Continue?",
-      )
+      ))
     )
       return;
     try {
@@ -773,9 +808,9 @@ function App({ user }) {
       }
       if (
         Object.keys(portable).length &&
-        !await confirmDialog(
+        !(await confirmDialog(
           "Export includes authorization references and ordinary folder variables. Session credentials are omitted. Review values before sharing. Continue?",
-        )
+        ))
       )
         return;
       const a = document.createElement("a");
@@ -1147,7 +1182,14 @@ function App({ user }) {
             <strong>{section}</strong>
             <span className="grow" />
             {section === "History" ? (
-              <button disabled={!history.length} onClick={() => H([])}>
+              <button
+                disabled={!history.length}
+                onClick={() => {
+                  H([]);
+                  setSnapshots([]);
+                  selectPast("");
+                }}
+              >
                 Clear history
               </button>
             ) : (
@@ -1484,40 +1526,52 @@ function App({ user }) {
                 ))}
               </datalist>
             </div>
-            <button
-              className="primary"
-              onClick={() => (busy ? abort.current.abort() : send(r))}
+            <div
+              className="sendGroup"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  toggleSendOptions(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") toggleSendOptions(false);
+              }}
             >
-              {busy ? "Cancel" : "Send"}
-              <Send />
-            </button>
-          </div>
-          <div className="tools">
-            <References
-              folder={inherited.folder}
-              r={r}
-              pathParams={pathParams}
-              rows={rows}
-              env={env}
-              open={() => M("Variables")}
-            />
-            <button
-              title="Request settings, examples and log"
-              aria-label="Request settings"
-              onClick={() => M("Request settings")}
-            >
-              <SlidersHorizontal />
-            </button>
-            <button onClick={() => M("cURL")}>
-              <CodeXml />
-              cURL
-            </button>
-            <button disabled={busy} onClick={() => M("Collection runner")}>
-              <Play />
-              Run collection
-            </button>
+              <button
+                className="primary"
+                onClick={() => (busy ? abort.current.abort() : send(r))}
+              >
+                {busy ? "Cancel" : "Send"}
+              </button>
+              <button
+                className="primary sendArrow"
+                aria-label="Send options"
+                aria-expanded={sendOptions}
+                disabled={busy}
+                onClick={() => toggleSendOptions(!sendOptions)}
+              >
+                <ChevronDown />
+              </button>
+              {sendOptions && (
+                <div className="sendMenu">
+                  <button onClick={() => send(r, {}, {}, true)}>
+                    <Download /> Send and Download
+                  </button>
+                  <button
+                    onClick={() => {
+                      toggleSendOptions(false);
+                      M("Collection runner");
+                    }}
+                  >
+                    <Play /> Run collection requests
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           <div className="tabs">
+            <button onClick={() => M("Documentation")}>
+              <FileText /> Docs
+            </button>
             {[
               "Params",
               "Auth",
@@ -1533,7 +1587,15 @@ function App({ user }) {
                 className={tab === s ? "active" : ""}
                 onClick={() => T(s)}
               >
-                {s}
+                {s === "Auth" ? "Authorization" : s}
+                {((s === "Auth" &&
+                  (policies[r.id]?.auth?.type || inherited.auth?.type) &&
+                  (policies[r.id]?.auth?.type || inherited.auth?.type) !==
+                    "none") ||
+                  (s === "Body" && r.body && r.bodyMode !== "none") ||
+                  (s === "Scripts" && (r.preScript || r.postScript))) && (
+                  <i className="configured" />
+                )}
                 {s === "Params" && paramCount > 0 && (
                   <small>{paramCount}</small>
                 )}
@@ -1542,6 +1604,29 @@ function App({ user }) {
                 )}
               </button>
             ))}
+            <button
+              title="Request settings, examples and log"
+              aria-label="Request settings"
+              onClick={() => M("Request settings")}
+            >
+              Settings
+            </button>
+            <div className="tools">
+              <References
+                folder={inherited.folder}
+                r={r}
+                pathParams={pathParams}
+                rows={rows}
+                env={env}
+                open={() => M("Variables")}
+              />
+              <button onClick={() => M("cURL")}>
+                <CodeXml /> cURL
+              </button>
+              <button disabled={busy} onClick={() => M("Collection runner")}>
+                <Play /> Run collection
+              </button>
+            </div>
           </div>
           <div
             className="editor"
@@ -1551,6 +1636,10 @@ function App({ user }) {
               <Params key={r.id} {...{ r, view, change, pathParams }} />
             ) : ["Body", "Headers"].includes(tab) ? (
               <BodyEditor
+                schema={schemas[r.id]}
+                setSchema={(value) =>
+                  setSchemas((prev) => ({ ...prev, [r.id]: value }))
+                }
                 key={r.id + tab}
                 {...{ r, view, change, tab }}
                 files={files[r.id] || {}}
@@ -1633,6 +1722,30 @@ function App({ user }) {
                 <SquareTerminal />
                 Response
               </strong>
+              <label
+                className="responseHistory"
+                title="Recent responses for this request in this session"
+              >
+                <History />
+                <select
+                  aria-label="Response history"
+                  disabled={!previous.length || busy}
+                  value={selected?.key || ""}
+                  onChange={(e) => {
+                    selectPast(e.target.value);
+                    O("Body");
+                    Q(null);
+                  }}
+                >
+                  <option value="">{selected ? "Current" : "History"}</option>
+                  {previous.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {new Date(item.at).toLocaleTimeString()} ·{" "}
+                      {item.data.status}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <span className="grow" />
               {result && !result.error && (
                 <>
@@ -1654,6 +1767,10 @@ function App({ user }) {
                 aria-label="Clear response"
                 disabled={!result || busy}
                 onClick={() => {
+                  selectPast("");
+                  setSnapshots((list) =>
+                    list.filter((item) => item.id !== r.id),
+                  );
                   R((prev) => {
                     const next = { ...prev };
                     delete next[r.id];
@@ -1675,7 +1792,7 @@ function App({ user }) {
               </button>
             </div>
             <div className="tabs">
-              {["Body", "Tree", "Headers", "Raw", "Test"].map((s) => (
+              {["Body", "Tree", "Table", "Headers", "Raw", "Test"].map((s) => (
                 <button
                   key={s}
                   aria-pressed={output === s}
@@ -1686,7 +1803,7 @@ function App({ user }) {
                 </button>
               ))}
               <span className="grow" />
-              {output !== "Tree" && (
+              {!["Tree", "Table"].includes(output) && (
                 <ResponseTools {...{ result, query, Q, wrap }} W={Wp} />
               )}
               <Capture result={result} onCapture={capture} />
@@ -1698,7 +1815,7 @@ function App({ user }) {
                 <Copy />
               </button>
             </div>
-            {output !== "Tree" && query !== null && (
+            {!["Tree", "Table"].includes(output) && query !== null && (
               <div className="row findResponse">
                 <Search />
                 <input
@@ -1712,8 +1829,32 @@ function App({ user }) {
                 </button>
               </div>
             )}
-            {output === "Tree" && result && !result.error && !busy ? (
-              <JsonExplorer key={r.id} raw={result.raw} copy={copy} />
+            {!result && !busy ? (
+              <div className="responseStart">
+                <button onClick={() => send(r)}>
+                  <Play /> Send a request to inspect the response.
+                </button>
+                <button
+                  onClick={() => {
+                    expandPane(false);
+                    T("Tests");
+                  }}
+                >
+                  <VarIcon /> Write tests
+                </button>
+                <button
+                  onClick={() => {
+                    expandPane(false);
+                    T("Scripts");
+                  }}
+                >
+                  <CodeXml /> Write a script
+                </button>
+              </div>
+            ) : output === "Table" && result && !result.error && !busy ? (
+              <ResponseTable key={r.id + past} raw={result.raw} />
+            ) : output === "Tree" && result && !result.error && !busy ? (
+              <JsonExplorer key={r.id + past} raw={result.raw} copy={copy} />
             ) : output === "Headers" && result?.headers && !busy ? (
               <ResponseHeaders
                 text={result.headers}
