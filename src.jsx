@@ -51,6 +51,7 @@ import { headerRows, requestSettings } from "./request-fields.js";
 import { selectRows, dynamic, checkRows } from "./variables.js";
 import { BodyEditor } from "./BodyEditor.jsx";
 import { UrlEditor } from "./UrlEditor.jsx";
+import { previewValues } from "./url-preview.js";
 import { ScopeEditor } from "./ScopeEditor.jsx";
 import {
   resolvePolicy,
@@ -919,6 +920,32 @@ function App({ user }) {
   const nodes = entries(layout);
   const currentPath = nodes.find((e) => e.id === r.id)?.parents || [];
   const currentFolder = currentPath.at(-1);
+  function setTokenValue(key, value, scope, target) {
+    if (view || saving) throw Error("Workspace is read-only.");
+    if (scope === "Folder") {
+      const variables = policies[target].variables.map((v) =>
+        v.key === key && !v.disabled ? { ...v, value, type: "secret" } : v,
+      );
+      configure(target, { variables });
+    } else {
+      const match = (v) =>
+        v.key === key && v.scope === scope && v.target === target;
+      const next = privateRows.filter((v) => !match(v));
+      next.push({
+        key,
+        value,
+        scope,
+        target,
+        enabled: true,
+        shared: false,
+        private: true,
+      });
+      checkRows(next);
+      persist(next);
+      personal(next);
+    }
+    toast("Private token set for this session.");
+  }
   const inherited = resolvePolicy(currentPath, policies);
   const scopeEntry = nodes.find((e) => e.id === editingScope);
   const rootId = currentPath[0]?.id;
@@ -1500,6 +1527,23 @@ function App({ user }) {
                 )}
                 <AuthEditor
                   key={r.id}
+                  tokenEditor={{
+                    env,
+                    readOnly: view || saving,
+                    resolve: previewValues(
+                      rows,
+                      r.group,
+                      env,
+                      currentPath,
+                      policies,
+                    ),
+                    save: setTokenValue,
+                    manage: (scope, target) => {
+                      if (scope === "Folder") return editScope(target);
+                      selectVariableScope(scope);
+                      M("Variables");
+                    },
+                  }}
                   auth={policies[r.id]?.auth}
                   setAuth={(auth) => configure(r.id, { auth })}
                   collectionAuth={policies[rootId]?.auth}

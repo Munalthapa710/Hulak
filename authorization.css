@@ -126,6 +126,64 @@
 .auth-fields input {
   font-family: Consolas, monospace;
 }
+.auth-fields:has(.bearerField) {
+  align-items: start;
+}
+.bearerField {
+  min-width: 0;
+  grid-column: 2 / -1;
+}
+.auth-fields input.tokenReference {
+  color: #96c4ff;
+  font-weight: 600;
+}
+.tokenCard {
+  width: min(340px, 100%);
+  padding: 8px;
+  border: 1px solid #444;
+  background: #212121;
+  color: #e6e6e6;
+  border-radius: 8px;
+  box-shadow: 0 5px 18px #0004;
+  font-size: 12px;
+}
+.tokenEntry {
+  display: flex;
+  border: 1px solid #606060;
+  border-radius: 5px;
+  padding: 0 6px;
+}
+.tokenEntry:focus-within {
+  border-color: #81afff;
+}
+.tokenEntry input {
+  flex: 1;
+  height: 34px;
+  outline: none;
+}
+.tokenCard button,
+.tokenCard small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  color: #bdbdbd;
+}
+.tokenCard select {
+  color: #ffdb86;
+  background: #292929;
+  padding: 4px;
+  border-radius: 4px;
+}
+.tokenCard svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 550px) {
+  .bearerField {
+    grid-column: 1 / -1;
+  }
+}
 .auth-fields p,
 .auth-inherit {
   grid-column: 2 / -1;

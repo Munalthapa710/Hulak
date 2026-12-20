@@ -1,7 +1,153 @@
-import React, { useState } from "react";
-import { LockKeyhole } from "lucide-react";
+import React, { useState, useRef, useEffect } from "react";
+import { LockKeyhole, Check, ArrowRight } from "lucide-react";
 import { authTypes } from "./authorization.js";
 import "./authorization.css";
+
+function BearerField({ value, change, group, editor }) {
+  const name = value.match(/^\s*{{\s*([-\w.]{1,100})\s*}}\s*$/)?.[1];
+  const [open, show] = useState(false);
+  const box = useRef(null);
+  const field = useRef(null);
+  const info = name && editor.resolve(name);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e) => {
+      if (!box.current?.contains(e.target)) show(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <div
+      className="bearerField"
+      ref={box}
+      onPointerLeave={() => {
+        if (!box.current.contains(document.activeElement)) show(false);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) show(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          field.current.focus();
+          show(false);
+        }
+      }}
+    >
+      <label>
+        Token
+        <input
+          ref={field}
+          className={"outline" + (name ? " tokenReference" : "")}
+          type={name ? "text" : "password"}
+          value={value}
+          placeholder="{{TOKEN}}"
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={editor.readOnly}
+          onChange={(e) => {
+            change(e.target.value);
+            show(true);
+          }}
+          onPointerEnter={() => show(true)}
+          onClick={() => show(true)}
+          onFocus={() => show(true)}
+        />
+      </label>
+      {open && name && !editor.readOnly && (
+        <TokenCard
+          key={JSON.stringify([
+            name,
+            group,
+            editor.env,
+            info.scope,
+            info.target,
+          ])}
+          {...{ name, group, editor, info }}
+          close={() => show(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function TokenCard({ name, group, editor, info, close }) {
+  const fresh = info.scope === "Unresolved";
+  const [scope, choose] = useState(fresh ? "Collection" : info.scope);
+  const [secret, setSecret] = useState("");
+  const [error, report] = useState("");
+  const target = fresh
+    ? { Collection: group, Environment: editor.env, Global: "" }[scope]
+    : info.target;
+  function submit() {
+    if (!secret.trim()) return;
+    try {
+      editor.save(name, secret.trim(), scope, target);
+      close();
+    } catch (e) {
+      report(e.message);
+    }
+  }
+  return (
+    <div className="tokenCard" role="group" aria-label={"Variable " + name}>
+      <div className="tokenEntry">
+        <input
+          type="password"
+          autoComplete="new-password"
+          maxLength={8192}
+          aria-label={"Value for " + name}
+          placeholder={(fresh ? "Set " : "Replace ") + name}
+          value={secret}
+          onChange={(e) => setSecret(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.stopPropagation();
+              submit();
+            }
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Save token"
+          disabled={!secret.trim()}
+          onClick={submit}
+        >
+          <Check />
+        </button>
+      </div>
+      <div className="urlHintRow">
+        {fresh ? (
+          <select
+            aria-label="Token scope"
+            value={scope}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option>Collection</option>
+            <option>Environment</option>
+            <option>Global</option>
+          </select>
+        ) : (
+          <span>{scope}</span>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            close();
+            editor.manage(scope, target);
+          }}
+        >
+          Variables <ArrowRight />
+        </button>
+      </div>
+      <small>
+        <LockKeyhole /> Private · this session only
+      </small>
+      {error && <div role="alert">{error}</div>}
+    </div>
+  );
+}
 
 export function AuthEditor({
   auth,
@@ -14,6 +160,7 @@ export function AuthEditor({
   single = false,
   root = false,
   editParent,
+  tokenEditor,
 }) {
   const [collection, chooseCollection] = useState(false);
   const value = collection ? collectionAuth : auth;
@@ -115,7 +262,18 @@ export function AuthEditor({
             {field("password", "Password", "{{password}}")}
           </>
         )}
-        {settings.type === "bearer" && field("token", "Token", "{{token}}")}
+        {settings.type === "bearer" &&
+          (tokenEditor ? (
+            <BearerField
+              key={String(collection)}
+              editor={tokenEditor}
+              group={group}
+              value={settings.token || ""}
+              change={(token) => update({ ...settings, token })}
+            />
+          ) : (
+            field("token", "Token", "{{token}}")
+          ))}
         {settings.type === "custom" &&
           field("value", "Authorization header", "Scheme {{token}}")}
         {settings.type === "apiKey" && (

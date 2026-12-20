@@ -96,6 +96,42 @@ try {
     .filter({ hasText: "List users" })
     .waitFor();
   assert.equal(await blank.locator(".tree .containerName").count(), 3);
+  await click(blank, "Auth");
+  await blank.getByLabel("Auth type").selectOption("bearer");
+  const token = blank.getByLabel("Token", { exact: true });
+  await token.fill("literal-only");
+  assert.equal(await token.getAttribute("type"), "password");
+  await token.fill("{{TOKEN}}");
+  await token.press("Escape");
+  await token.hover();
+  const secret = blank.getByLabel("Value for TOKEN");
+  assert.equal(await secret.getAttribute("type"), "password");
+  assert.equal(
+    await blank.getByLabel("Token scope").inputValue(),
+    "Collection",
+  );
+  await secret.fill("dummy-first");
+  await secret.press("Enter");
+  await token.click();
+  await blank
+    .locator(".tokenCard")
+    .getByText("Collection", { exact: true })
+    .waitFor();
+  assert.equal(await secret.inputValue(), "");
+  await secret.fill("dummy-second");
+  await click(blank, "Save token");
+  const sentToken = blank.waitForRequest(base + "/api/demo?limit=3&page=1");
+  await click(blank, "Send");
+  assert.equal(
+    (await sentToken).headers().authorization,
+    "Bearer dummy-second",
+  );
+  await click(blank, "Save");
+  assert.ok(
+    await blank.evaluate(
+      () => !JSON.stringify(localStorage).includes("dummy-second"),
+    ),
+  );
   await blank.close();
   await demoPage.addStyleTag({ content: "button{transition:none!important}" });
   const response = demoPage.waitForResponse(base + "/api/demo?limit=3&page=1");
