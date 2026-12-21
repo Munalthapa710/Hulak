@@ -852,7 +852,48 @@ try {
   console.log(
     "Raw format switching, direct download and offline response history passed",
   );
+  const releaseUrl = "https://github.com/Munalthapa710/hulak-downloads/releases";
+  for (const [platform, agent, touch, file] of [
+    ["MacIntel", "Macintosh", 0, "Hulak-1.0.0-universal.dmg"],
+    ["Linux x86_64", "Linux x86_64", 0, "Hulak-1.0.0.AppImage"],
+    ["MacIntel", "Macintosh", 5, null],
+    ["Linux armv8l", "Android", 5, null],
+    ["", "Unknown", 0, null],
+  ]) {
+    const page = await browser.newPage({ userAgent: agent });
+    try {
+      await page.addInitScript(([platform, touch]) => {
+        Object.defineProperties(navigator, {
+          userAgentData: { value: undefined },
+          platform: { value: platform },
+          maxTouchPoints: { value: touch },
+        });
+      }, [platform, touch]);
+      await page.goto(base);
+      const link = page.locator("header .desktopDownload");
+      assert.equal(await link.getAttribute("download"), file);
+      assert.equal(await link.getAttribute("href"),
+        file ? `${releaseUrl}/download/v1.0.0/${file}` : `${releaseUrl}/tag/v1.0.0`);
+      if (file) {
+        await page.route(`${releaseUrl}/download/v1.0.0/${file}`, (route) =>
+          route.fulfill({
+            headers: { "Content-Disposition": `attachment; filename=${file}` },
+            contentType: "application/octet-stream",
+            body: "desktop installer fixture",
+          }),
+        );
+        const download = page.waitForEvent("download");
+        await link.click();
+        assert.equal((await download).suggestedFilename(), file);
+      }
+    } finally {
+      await page.close();
+    }
+  }
   const demoPage = await browser.newPage();
+  await demoPage.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgentData", { value: { platform: "Windows" } });
+  });
   let automatic = 0;
   demoPage.on("request", (req) => {
     if (req.url().startsWith(base + "/api/demo")) automatic++;

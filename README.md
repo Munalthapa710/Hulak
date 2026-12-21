@@ -11,6 +11,8 @@
 <p align="center">
   <a href="https://hulak.munalthapa710.com.np/"><strong>Open Hulak</strong></a> ·
   <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak.Setup.1.0.0.exe">Download for Windows (.exe)</a> ·
+  <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak-1.0.0-universal.dmg">macOS (.dmg)</a> ·
+  <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak-1.0.0.AppImage">Linux (.AppImage)</a> ·
   <a href="GUIDE.md">User guide</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>

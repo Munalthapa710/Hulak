@@ -141,15 +141,34 @@ import { Variables, References } from "./Variables.jsx";
 import { values, importedRows, protectedKey } from "./variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./Account";
+const release = "https://github.com/Munalthapa710/hulak-downloads/releases";
+function desktopInstaller({ userAgentData, userAgent, platform, maxTouchPoints }) {
+  const os = userAgentData?.platform || platform || "";
+  if (
+    userAgentData?.mobile ||
+    /Android|iPhone|iPad|iPod|CrOS/i.test(userAgent) ||
+    (/Mac/i.test(os) && maxTouchPoints > 1)
+  ) return null;
+  if (/^Mac/i.test(os) || (!os && /Macintosh/i.test(userAgent)))
+    return { system: "macOS", file: "Hulak-1.0.0-universal.dmg" };
+  if (/^Win/i.test(os) || (!os && /Windows NT/i.test(userAgent)))
+    return { system: "Windows", file: "Hulak.Setup.1.0.0.exe" };
+  if (/Linux/i.test(os) && /x86_64|amd64/i.test(`${platform} ${userAgent}`))
+    return { system: "Linux", file: "Hulak-1.0.0.AppImage" };
+  return null;
+}
 function DesktopDownload() {
+  const installer = desktopInstaller(navigator);
+  const label = installer ? `Download Hulak for ${installer.system}` : "Choose a desktop installer";
   return (
     <a
       className="desktopDownload"
-      href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak.Setup.1.0.0.exe"
-      download="Hulak.Setup.1.0.0.exe"
-      rel="noreferrer"
-      aria-label="Download Hulak for Windows"
-      title="Download Hulak for Windows (.exe, 117 MB)"
+      href={installer ? `${release}/download/v1.0.0/${installer.file}` : `${release}/tag/v1.0.0`}
+      download={installer?.file}
+      target={installer ? undefined : "_blank"}
+      rel="noopener noreferrer"
+      aria-label={label}
+      title={installer ? `${label} (.${installer.file.split(".").at(-1)})` : label}
     >
       <Download aria-hidden="true" />
     </a>
