@@ -121,6 +121,59 @@ export function addFolder(doc, parentId, name) {
   return { ...doc, layout };
 }
 
+// Request IDs and folder IDs are stable across renames. Collection names also
+// identify variable scopes, so changing those requires a workspace migration.
+export function renameEntry(doc, id, value) {
+  const name = value.trim();
+  if (!name) throw Error("Enter a name.");
+  const layout = structuredClone(doc.layout);
+  const entry = entries(layout).find((e) => e.id === id);
+  if (!entry?.parent) throw Error("Select a folder or request.");
+  if (typeof entry.node === "string")
+    return {
+      ...doc,
+      items: doc.items.map((item) =>
+        item.id === id ? { ...item, name } : item,
+      ),
+    };
+  entry.node.name = name;
+  return { ...doc, layout };
+}
+
+export function sortChildren(doc, id, descending = false) {
+  const layout = structuredClone(doc.layout);
+  const folder = entries(layout).find((e) => e.id === id)?.node;
+  if (!folder?.children) throw Error("Select a collection or folder.");
+  const names = new Map(doc.items.map((item) => [item.id, item.name]));
+  const label = (node) =>
+    typeof node === "string" ? names.get(node) : node.name;
+  const collator = new Intl.Collator("en", {
+    numeric: true,
+    sensitivity: "base",
+  });
+  folder.children.sort(
+    (a, b) => (descending ? -1 : 1) * collator.compare(label(a), label(b)),
+  );
+  // The collection runner and export must use the same order as the sidebar.
+  return { ...doc, ...organize(doc.items, layout) };
+}
+
+export function disclose(nodes, collapsed, close, branchId) {
+  const next = new Set(collapsed);
+  for (const entry of nodes) {
+    if (!entry.node.children) continue;
+    if (
+      branchId &&
+      entry.id !== branchId &&
+      !entry.parents.some((p) => p.id === branchId)
+    )
+      continue;
+    if (close) next.add(entry.id);
+    else next.delete(entry.id);
+  }
+  return [...next];
+}
+
 // Index is a position in the destination AFTER removal. A null parent is
 // reserved for reordering whole collections.
 export function moveNode(doc, id, parentId, index) {

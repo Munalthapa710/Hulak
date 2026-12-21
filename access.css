@@ -1,0 +1,450 @@
+/* Account flow and guest workspace */
+#root header button.accessCta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: #e95420;
+  color: white;
+  font-weight: 600;
+  padding: 5px 11px;
+  white-space: nowrap;
+}
+#root header button.accessCta:hover {
+  background: #c84314;
+}
+body .overlay:has(.relayAccess) {
+  background: #f6f6f6;
+  z-index: 12;
+  overflow: auto;
+  place-items: safe center;
+}
+body .overlay .dialog:has(.relayAccess) {
+  position: relative;
+  width: min(414px, calc(100vw - 26px));
+  padding: 36px 36px 30px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #e8e8e8;
+  box-shadow: 0 4px 18px #1111;
+  color: #222;
+  max-height: calc(100dvh - 28px);
+  --muted: #686868;
+  --line: #e6e6e6;
+  --accent: #1366cc;
+  --ink: #222;
+  --border: #c5c5c5;
+  --canvas: white;
+  --surface: white;
+  --raised: #eee;
+  color-scheme: light;
+}
+.dialog:has(.relayAccess) > .row:first-child {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-height: 24px;
+}
+.dialog:has(.relayAccess) > .row:first-child > strong {
+  display: none;
+}
+body .dialog:has(.relayAccess) button[aria-label="Close"] {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  background: none;
+  color: #777;
+  padding: 5px;
+}
+body .dialog:has(.relayAccess) .row > button[aria-label="Close"] {
+  position: static;
+}
+body .dialog .relayAccess {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  align-items: stretch;
+  font:
+    14px/1.45 "Segoe UI",
+    Arial,
+    sans-serif;
+  color: #272727;
+}
+.accessBrand,
+.accessBrand i,
+.welcomeMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.accessBrand {
+  gap: 9px;
+  font-weight: 650;
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+.accessBrand i,
+.welcomeMark {
+  height: 35px;
+  width: 35px;
+  background: #ff6c37;
+  color: white;
+  border-radius: 50%;
+}
+.accessBrand svg,
+.welcomeMark svg {
+  width: 21px;
+  height: 21px;
+}
+body .relayAccess h2 {
+  font-size: 21px;
+  letter-spacing: -0.55px;
+  line-height: 1.3;
+  font-weight: 600;
+  text-align: center;
+  margin: 0 0 5px;
+  display: block;
+  color: #222;
+}
+body .dialog .relayAccess form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+body .dialog .relayAccess label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  gap: 6px;
+  color: #373737;
+}
+body .dialog .relayAccess input.outline {
+  display: block;
+  border: 1px solid #c7c7c7;
+  background: white;
+  color: #222;
+  min-height: 38px;
+  height: 38px;
+  box-shadow: 0 1px 2px #00000006;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 8px 11px;
+  outline: none;
+  border-radius: 5px;
+  width: 100%;
+}
+body .dialog .relayAccess input.outline:focus {
+  border-color: #1874df;
+  box-shadow: 0 0 0 2px #ddedff;
+}
+body .dialog .relayAccess input::placeholder {
+  color: #8b8b8b;
+}
+.accessPassword > div {
+  position: relative;
+  margin-top: 6px;
+}
+body .dialog .accessPassword input.outline {
+  padding-right: 39px;
+}
+body .dialog .relayAccess button.accessEye {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  color: #666;
+  background: transparent;
+  padding: 8px;
+}
+.relayAccess .accessEye svg {
+  width: 16px;
+  height: 16px;
+}
+.accessChoices,
+.accessSwitch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #646464;
+  flex-wrap: wrap;
+}
+.accessChoices {
+  justify-content: space-between;
+}
+.accessSwitch {
+  justify-content: center;
+}
+body .dialog .relayAccess .accessChoices label {
+  flex-direction: row;
+  align-items: center;
+  font-weight: 400;
+  cursor: pointer;
+  white-space: nowrap;
+}
+body .dialog .relayAccess .accessChoices input {
+  width: 14px;
+  height: 14px;
+  min-height: 14px;
+  margin: 0;
+  accent-color: #146fdd;
+}
+body .dialog .relayAccess .accessLink {
+  display: inline-flex;
+  color: #1265cd;
+  background: none;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 0;
+  padding: 0;
+}
+body .dialog .relayAccess .accessLink:hover {
+  text-decoration: underline;
+}
+body .dialog .relayAccess button.primary,
+body .dialog .relayAccess button.outline {
+  min-height: 39px;
+  justify-content: center;
+  font-size: 14px;
+  width: 100%;
+  font-weight: 600;
+  border-radius: 5px;
+}
+body .dialog .relayAccess button.primary {
+  background: #e95420;
+  color: white;
+  border: none;
+}
+body .dialog .relayAccess button.primary:hover {
+  background: #ce4212;
+}
+body .dialog .relayAccess button.outline {
+  border: 1px solid #ccc;
+  background: white;
+  color: #303030;
+}
+body .dialog .relayAccess button.outline:hover,
+body .dialog .relayAccess button.accessEye:hover {
+  background: #f2f2f2;
+}
+body .dialog .relayAccess a {
+  color: #1969c5;
+  justify-content: center;
+  font-size: 13px;
+}
+body .relayAccess .accessOr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #767676;
+  font-size: 12px;
+}
+.accessOr::before,
+.accessOr::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #e4e4e4;
+}
+body .dialog .relayAccess p {
+  color: #676767;
+  font-size: 13px;
+  line-height: 1.55;
+}
+body .dialog .relayAccess [role="alert"] {
+  color: #b6251e;
+  background: #fff2f0;
+  border-radius: 5px;
+  padding: 10px;
+}
+body .dialog .relayAccess .accessNotice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #ecf9f0;
+  color: #166940;
+  border-radius: 6px;
+  padding: 12px;
+}
+.accessNotice svg {
+  flex: none;
+  margin-top: 3px;
+}
+.relayProfile .profileHeader {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.profileHeader > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #6f4cbd;
+  color: white;
+  font-size: 20px;
+}
+.profileHeader > div {
+  min-width: 0;
+}
+.profileHeader small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+body .relayProfile a {
+  padding: 9px 8px;
+  border-radius: 5px;
+  color: var(--ink);
+}
+body .relayProfile a:hover {
+  background: var(--raised);
+  text-decoration: none;
+}
+body .emptyWorkspace {
+  padding: 0;
+  display: grid;
+  grid-template-columns: var(--side) 1fr;
+  gap: 0;
+  align-items: stretch;
+  min-height: 0;
+  height: calc(100dvh - var(--top));
+  background: var(--canvas);
+}
+.emptyCollections {
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  padding: 0 12px;
+}
+.emptyCollections > div {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.emptyCollections > div b {
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.emptyCollections > div button {
+  width: 30px;
+  padding: 6px;
+}
+.emptyCollections section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  margin: 60px 12px 12px;
+}
+.emptyCollections section > svg {
+  width: 31px;
+  height: 31px;
+  color: var(--muted);
+  margin-bottom: 3px;
+  stroke-width: 1.35;
+}
+.emptyCollections p {
+  max-width: 220px;
+  font-size: 12px;
+}
+.emptyCollections section button {
+  width: auto;
+  padding: 6px 14px;
+  margin-top: 4px;
+}
+.emptyHome {
+  width: min(428px, 100%);
+  align-self: center;
+  justify-self: center;
+  padding: 28px 22px 68px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+}
+.emptyHome .welcomeMark {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 5px;
+}
+.welcomeMark svg {
+  width: 27px;
+  height: 27px;
+}
+.emptyWorkspace .emptyHome h1 {
+  font-size: 23px;
+  letter-spacing: -0.6px;
+  margin: 0;
+  justify-content: center;
+}
+.welcomeLead {
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.emptyWorkspace button.welcomeAction {
+  flex: none;
+  padding: 16px;
+  min-height: 69px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  gap: 12px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 550;
+  background: var(--surface);
+  border: 1px solid #414141;
+}
+.emptyWorkspace button.welcomeAction:hover {
+  border-color: #737373;
+  background: #303030;
+}
+.emptyWorkspace .welcomeAction small {
+  margin: 4px 0 0;
+  line-height: 1.35;
+  font-size: 12px;
+  font-weight: 400;
+  display: block;
+}
+.welcomeAction > svg:first-child {
+  width: 21px;
+  height: 21px;
+  color: #8dbbff;
+}
+.welcomeAction > svg:last-child {
+  transform: rotate(-90deg);
+  color: #999;
+}
+@media (max-width: 900px) {
+  #root header button.workspaceRegister {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  body .emptyWorkspace {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+  }
+  body .emptyCollections {
+    display: none;
+  }
+  .emptyHome {
+    padding: 26px 18px;
+  }
+  .emptyWorkspace .welcomeAction small {
+    display: block;
+  }
+  body .overlay .dialog:has(.relayAccess) {
+    padding: 29px 22px 24px;
+  }
+  #root header:has(+ .emptyWorkspace) > span:not(.grow) {
+    display: none;
+  }
+}

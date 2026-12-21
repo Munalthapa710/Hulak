@@ -136,3 +136,80 @@
 .tree .containerName:disabled {
   opacity: 1;
 }
+main .tree .collectionNode[data-context] {
+  background: var(--chosen);
+}
+.tree .collectionNode .treeRename {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 7px;
+  color: var(--ink);
+  background: var(--canvas);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  font-size: 13px;
+}
+.treeMenu {
+  position: fixed;
+  z-index: 12;
+  width: min(232px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 7px;
+  box-shadow: 0 6px 20px #0007;
+}
+body .treeMenu button {
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  text-align: left;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border-radius: 4px;
+  min-height: 30px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+body .treeMenu button:hover,
+body .treeMenu button:focus-visible {
+  background: var(--chosen);
+  outline: none;
+}
+.treeMenu svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.treeMenu kbd {
+  font: inherit;
+  font-size: 11px;
+  margin-left: auto;
+  color: var(--muted);
+}
+.treeMenu hr {
+  border: none;
+  height: 1px;
+  background: var(--line);
+  margin: 4px 2px;
+}
+body .treeMenu button.treeDelete {
+  color: var(--danger);
+}
+@media (max-width: 850px), (hover: none) {
+  body .treeMenu button {
+    min-height: 44px;
+  }
+  .tree .collectionNode .treeRename {
+    height: 42px;
+  }
+}

@@ -1,7 +1,12 @@
 import { confirmDialog, promptDialog } from "./dialogs.js";
 import { composerMethod } from "./http-method.js";
 import { Vault, useVault } from "./Vault.jsx";
-import { CollectionTree } from "./CollectionTree.jsx";
+import { CollectionTree, CollectionDisclosure } from "./CollectionTree.jsx";
+import {
+  SampleCookies,
+  CompareResponses,
+  InlineSettings,
+} from "./RequestDetails.jsx";
 import { organize, loadWorkspace, entries, moveNode } from "./collections.js";
 const GraphStudio = React.lazy(() => import("./GraphStudio.jsx"));
 const RpcStudio = React.lazy(() =>
@@ -958,9 +963,19 @@ function App({ user }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   });
-  async function duplicate() {
-    const next = { ...r, id: crypto.randomUUID(), name: r.name + " copy" };
-    if (!(await place([...items, next], next, currentFolder?.id, r.id))) return;
+  function duplicate() {
+    return duplicateRequest(r, currentFolder?.id);
+  }
+  async function duplicateRequest(item, parentId) {
+    if (view || saving) return;
+    const next = {
+      ...item,
+      id: crypto.randomUUID(),
+      name: item.name + " copy",
+    };
+    if (!(await place([...items, next], next, parentId, item.id))) return;
+    F("");
+    filterStars(false);
     open(next);
   }
   function capture(name, value) {
@@ -999,36 +1014,105 @@ function App({ user }) {
           >
             {user ? user.email[0].toUpperCase() : "Log in"}
           </button>
-        </header>
-        <section className="emptyWorkspace">
-          <Layers size={32} />
-          <h1>Start your workspace</h1>
-          {dirty && (
-            <button
-              className="outline"
-              disabled={saving}
-              onClick={() => save()}
-            >
-              <Save /> Save
+          {!user && (
+            <button className="accessCta" onClick={() => M("Register")}>
+              Sign up
             </button>
           )}
-          <button className="primary" onClick={() => add("My collection")}>
-            <Plus /> New request
-          </button>
-          <button className="outline" onClick={() => file.current.click()}>
-            <Upload /> Import Postman or OpenAPI JSON
-          </button>
-          <input
-            hidden
-            type="file"
-            accept=".json"
-            ref={file}
-            onChange={upload}
-          />
-          <button onClick={importSamples}>
-            <Layers /> Import Sample Collection
-          </button>
-          <small>Try 7 requests for Users and Projects.</small>
+        </header>
+        <section className="emptyWorkspace">
+          <div className="emptyCollections">
+            <div>
+              <b>
+                <Layers />
+                Collections
+              </b>
+              <span className="grow" />
+              <button
+                title="Create a collection"
+                aria-label="Create a collection"
+                onClick={async () => {
+                  const name = await promptDialog("Collection name");
+                  if (name?.trim()) add(name.trim());
+                }}
+              >
+                <Plus />
+              </button>
+            </div>
+            <section>
+              <Layers />
+              <strong>No collections yet</strong>
+              <p>
+                Group related requests in a collection, or bring one in from a
+                file.
+              </p>
+              <button className="outline" onClick={() => file.current.click()}>
+                <Upload /> Import
+              </button>
+            </section>
+          </div>
+          <div className="emptyHome">
+            <div className="welcomeMark">
+              <Zap fill="white" />
+            </div>
+            <h1>Start your workspace</h1>
+            <p className="welcomeLead">
+              Build your first HTTP request or import an existing API.
+            </p>
+            {dirty && (
+              <button
+                className="outline"
+                disabled={saving}
+                onClick={() => save()}
+              >
+                <Save /> Save
+              </button>
+            )}
+            <button
+              className="welcomeAction"
+              aria-label="New request"
+              onClick={() => add("My collection")}
+            >
+              <Plus />
+              <span>
+                New request<small>Start with a blank HTTP request</small>
+              </span>
+              <ChevronDown />
+            </button>
+            <button
+              className="welcomeAction"
+              aria-label="Import Postman or OpenAPI JSON"
+              onClick={() => file.current.click()}
+            >
+              <Upload />
+              <span>
+                Import a file
+                <small>
+                  Postman collection, environment, globals or OpenAPI JSON
+                </small>
+              </span>
+              <ChevronDown />
+            </button>
+            <input
+              hidden
+              type="file"
+              accept=".json"
+              ref={file}
+              onChange={upload}
+            />
+            <button
+              className="welcomeAction"
+              aria-label="Import Sample Collection"
+              onClick={importSamples}
+            >
+              <Layers />
+              <span>
+                Import Sample Collection
+                <small>Try seven requests for Users and Projects</small>
+              </span>
+              <ChevronDown />
+            </button>
+          </div>
           {notice && <p role="status">{notice}</p>}
         </section>
         {modal === "Variables" && (
@@ -1053,13 +1137,22 @@ function App({ user }) {
             </div>
           </div>
         )}
-        {modal === "Account" && (
-          <div className="overlay">
+        {(modal === "Account" || modal === "Register") && (
+          <div
+            className="overlay"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") M("");
+            }}
+          >
             <div className="dialog" role="dialog" aria-label="Account">
               <button aria-label="Close" onClick={() => M("")}>
                 <X />
               </button>
-              <Account user={user} dialog />
+              <Account
+                user={user}
+                initialMode={modal === "Register" ? "register" : "login"}
+                dialog
+              />
             </div>
           </div>
         )}
@@ -1167,6 +1260,7 @@ function App({ user }) {
   const code =
     (output === "Body" && result?.hex) || result?.[output.toLowerCase()] || "";
   const lineTools = ![
+    "Compare",
     "Tree",
     "Table",
     "Preview",
@@ -1274,6 +1368,14 @@ function App({ user }) {
         >
           {user ? user.email[0].toUpperCase() : "Log in"}
         </button>
+        {!user && (
+          <button
+            className="accessCta workspaceRegister"
+            onClick={() => M("Register")}
+          >
+            Sign up
+          </button>
+        )}
         <button className="share" onClick={() => M("Share")}>
           <Users />
           Share
@@ -1358,6 +1460,13 @@ function App({ user }) {
                   <Star fill={onlyStars ? "currentColor" : "none"} />
                 </button>
               )
+            )}
+            {section === "Collections" && !filter && !onlyStars && (
+              <CollectionDisclosure
+                nodes={nodes}
+                collapsed={collapsed}
+                collapse={C}
+              />
             )}
             {!view && section === "Collections" && (
               <button
@@ -1450,6 +1559,7 @@ function App({ user }) {
               </p>
             ) : (
               <CollectionTree
+                duplicateRequest={duplicateRequest}
                 deleteCollection={deleteCollection}
                 exportRoot={download}
                 {...{
@@ -1730,6 +1840,7 @@ function App({ user }) {
               "Scripts",
               "Tests",
               "Notes",
+              "Settings",
             ].map((s) => (
               <button
                 key={s}
@@ -1759,7 +1870,7 @@ function App({ user }) {
               aria-label="Request settings"
               onClick={() => M("Request settings")}
             >
-              Settings
+              <SlidersHorizontal />
             </button>
             <div className="tools">
               <References
@@ -1775,6 +1886,13 @@ function App({ user }) {
               </button>
               <button disabled={busy} onClick={() => M("Collection runner")}>
                 <Play /> Run collection
+              </button>
+              <button
+                className="sampleCookies"
+                onClick={() => M("Cookies")}
+                title="Inspect a sample cookie offline"
+              >
+                Cookies
               </button>
             </div>
           </div>
@@ -1852,6 +1970,15 @@ function App({ user }) {
               <Scripts key={r.id} {...{ r, change, view, copy }} />
             ) : tab === "Tests" ? (
               <Assertions {...{ r, change, view }} />
+            ) : tab === "Settings" ? (
+              <InlineSettings
+                defaults={settings}
+                options={requestSettings(r, settings)}
+                custom={!!r.httpOptions}
+                readOnly={view || saving}
+                change={(httpOptions) => change({ httpOptions })}
+                more={() => M("Request settings")}
+              />
             ) : (
               <>
                 <h4>Shared request notes</h4>
@@ -1955,8 +2082,15 @@ function App({ user }) {
                 "Headers",
                 "Raw",
                 "Test",
+                ...(previous.length &&
+                responses[r.id] &&
+                !responses[r.id].error &&
+                !result?.error
+                  ? ["Compare"]
+                  : []),
                 ...(!result?.hex &&
-                (result?.mime?.includes("xml") ||
+                (result?.mime === "text/html" ||
+                  result?.mime?.includes("xml") ||
                   /^[\s]*[\[{]/.test(result?.raw || ""))
                   ? ["Filter"]
                   : []),
@@ -2019,6 +2153,16 @@ function App({ user }) {
                   <CodeXml /> Write a script
                 </button>
               </div>
+            ) : output === "Compare" &&
+              previous.length &&
+              responses[r.id] &&
+              !busy ? (
+              <CompareResponses
+                key={r.id + past}
+                latest={responses[r.id]}
+                previous={previous}
+                selected={selected}
+              />
             ) : output === "Visualize" && result?.visualization && !busy ? (
               <ResponsePreview
                 result={{ mime: "text/html", raw: result.visualization }}
@@ -2146,7 +2290,16 @@ function App({ user }) {
             modal === "Variables in request" ? "overlay varDrawer" : "overlay"
           }
           onKeyDown={(e) => {
-            if (modal === "Variables in request" && e.key === "Escape") M("");
+            if (
+              [
+                "Variables in request",
+                "Account",
+                "Register",
+                "Cookies",
+              ].includes(modal) &&
+              e.key === "Escape"
+            )
+              M("");
           }}
           onMouseDown={(e) =>
             e.target === e.currentTarget && !(liveTool(modal) && busy) && M("")
@@ -2366,6 +2519,8 @@ function App({ user }) {
               />
             ) : modal === "API monitor" ? (
               <Monitor {...{ monitor, r }} />
+            ) : modal === "Cookies" ? (
+              <SampleCookies />
             ) : modal === "Request settings" ? (
               <Options
                 settings={requestSettings(r, settings)}
@@ -2417,8 +2572,12 @@ function App({ user }) {
                   }}
                 />
               </>
-            ) : modal === "Account" ? (
-              <Account user={user} dialog />
+            ) : modal === "Account" || modal === "Register" ? (
+              <Account
+                user={user}
+                initialMode={modal === "Register" ? "register" : "login"}
+                dialog
+              />
             ) : modal === "Variables in request" ? (
               <VariablePane
                 context={variableContext}

@@ -170,6 +170,104 @@
 .jsonBody:focus-within {
   border-color: #5987c4;
 }
+.jsonBody.findingBody {
+  grid-template-rows: auto minmax(62px, 1fr);
+  min-height: 145px;
+}
+main .request-toolbar.bodyModes .bodySchemaButton,
+main .request-toolbar.bodyModes select.bodyIndent,
+main .request-toolbar.bodyModes .bodyFindButton {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 5px;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+}
+main .request-toolbar.bodyModes .bodySchemaButton {
+  margin-left: 0;
+}
+main .request-toolbar.bodyModes .bodySchemaButton[aria-expanded="true"],
+main .request-toolbar.bodyModes .bodyFindButton:hover {
+  color: var(--accent);
+}
+main .request-toolbar.bodyModes button[title^="Beautify"] {
+  margin-left: 0;
+  padding-inline: 5px;
+  background: transparent;
+}
+.bodyFind {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+  grid-column: 1/-1;
+  font:
+    12px "Segoe UI",
+    sans-serif;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.bodyFindRow {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+main .bodyFindRow input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+  max-width: 310px;
+  background: var(--canvas);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font: inherit;
+}
+main .bodyFindRow input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.bodyFindRow span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  padding-inline: 4px;
+}
+main .bodyFindRow button {
+  flex: none;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  font: inherit;
+  color: var(--muted);
+  border-radius: 4px;
+}
+.bodyFindRow button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+main .bodyFindRow button[aria-pressed="true"] {
+  background: #304464;
+  color: #9dc5ff;
+}
+.jsonMirror mark {
+  color: inherit;
+  background: #82560d;
+  outline: 1px solid #d7952d;
+}
+.bodyReplaceRow {
+  padding-left: 27px;
+}
+@media (min-width: 750px) {
+  .bodyFindRow {
+    justify-content: flex-start;
+  }
+}
 .jsonSource {
   position: relative;
   min-height: 0;

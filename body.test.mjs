@@ -1,6 +1,69 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { prepareBody, importBody, exportBody, fieldRows } from "./body.js";
+import {
+  indentBody,
+  breakBodyLine,
+  bodyMatches,
+  replaceBodyMatches,
+} from "./raw-editor.js";
+
+test("Body search is literal and replacement preserves punctuation and Unicode coordinates", () => {
+  const text = "🪻{{ID}} {{id}} $&";
+  const hits = bodyMatches(text, "{{id}}", false);
+  assert.deepEqual(hits, [2, 9]);
+  assert.deepEqual(bodyMatches(text, "{{id}}", true), [9]);
+  assert.equal(replaceBodyMatches(text, hits, 6, "$&"), "🪻$& $& $&");
+  assert.deepEqual(bodyMatches(text, "", false), []);
+  assert.throws(
+    () =>
+      replaceBodyMatches(
+        "a".repeat(2000),
+        Array.from({ length: 2000 }, (_, i) => i),
+        1,
+        ".".repeat(1200),
+      ),
+    /exceeds/,
+  );
+});
+test("Request body indentation, mixed whitespace and smart line breaks preserve adjacent lines", () => {
+  assert.deepEqual(indentBody("  abc", 0, 0, "  ", true), {
+    from: 0,
+    to: 2,
+    insert: "",
+    anchor: 0,
+    focus: 0,
+  });
+  assert.deepEqual(indentBody("a\nb\nc", 0, 4, "  "), {
+    from: 0,
+    to: 3,
+    insert: "  a\n  b",
+    anchor: 2,
+    focus: 8,
+  });
+  assert.deepEqual(indentBody("  a\n\tb\nc", 2, 7, "  ", true), {
+    from: 0,
+    to: 6,
+    insert: "a\nb",
+    anchor: 0,
+    focus: 4,
+  });
+  assert.deepEqual(indentBody("end", 0, 0, "\t"), {
+    from: 0,
+    to: 0,
+    insert: "\t",
+    anchor: 1,
+    focus: 1,
+  });
+  assert.deepEqual(breakBodyLine("  {}", 3, 3, "  ", true), {
+    from: 3,
+    to: 3,
+    insert: "\n    \n  ",
+    anchor: 8,
+    focus: 8,
+  });
+  assert.equal(breakBodyLine("  a", 3, 3, "  ", false).insert, "\n  ");
+});
 const req = (bodyMode, body) => ({ method: "POST", bodyMode, body });
 const expand = (s) => s.replaceAll("{{name}}", "Maya & Ali");
 test("Raw Postman formats preserve language, body, and explicit content type", () => {

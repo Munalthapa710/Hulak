@@ -83,10 +83,124 @@
   padding: 5px;
   border: 1px solid #ccc;
 }
-.pathFilter form {
+.pathFilter {
   display: flex;
+  flex-direction: column;
   gap: 8px;
+  padding: 10px 14px 4px;
+}
+.pathFilter form,
+.pathFilter .filterFind {
+  display: flex;
+  gap: 5px;
   align-items: center;
+}
+.filterSymbol {
+  position: relative;
+  display: flex;
+  color: var(--muted);
+  margin-right: 3px;
+}
+.filterSymbol.enabled:after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  border: 2px solid var(--canvas);
+  width: 6px;
+  height: 6px;
+  background: var(--positive);
+  border-radius: 50%;
+}
+.pathFilter .filterField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.pathFilter .filterField input {
+  width: 100%;
+  padding-right: 28px;
+}
+.pathFilter .filterField input:focus,
+.pathFilter .filterFind input:focus {
+  outline: 1px solid var(--accent);
+  border-color: transparent;
+}
+.pathFilter .filterField input:is(.invalidPath, .emptyPath) {
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 4px;
+}
+.pathFilter .filterField input.emptyPath {
+  text-decoration-color: #ffca70;
+}
+.pathFilter .resetPath {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pathFilter .pathSuggestions {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 4px);
+  left: 0;
+  width: min(390px, 100%);
+  max-height: 135px;
+  overflow: auto;
+  background: var(--surface);
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  box-shadow: 0 8px 16px #0005;
+}
+.pathFilter .pathSuggestions button {
+  width: 100%;
+  text-align: left;
+  word-break: break-all;
+  font:
+    12px Consolas,
+    monospace;
+  padding: 6px 8px;
+}
+.pathFilter .pathSuggestions button[aria-selected="true"] {
+  background: #304464;
+  color: var(--ink);
+}
+.pathFilter .filterState {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+  min-height: 16px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pathFilter .filterState span:first-child {
+  color: var(--accent);
+}
+.pathFilter .emptyCount {
+  color: #ffca70;
+}
+.pathFilter pre {
+  margin: 0;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  outline-offset: -1px;
+  padding: 0 2px 8px;
+}
+.pathFilter pre mark {
+  color: inherit;
+  background: #785810;
+}
+.pathFilter pre mark.selectedHit {
+  color: #111;
+  background: #ffb854;
+}
+.pathFilter .filterFind small {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
 }
 .pathFilter input {
   flex: 1;
@@ -99,7 +213,37 @@
   padding: 7px;
 }
 .pathFilter button {
-  color: #86b6ff;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: 4px;
+}
+.pathFilter button:hover,
+.pathFilter .filterFind button:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+.pathFilter button.applyPath,
+.pathFilter button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.pathFilter svg {
+  height: 15px;
+  width: 15px;
+}
+@media (max-width: 650px) {
+  .pathFilter {
+    padding-inline: 5px;
+  }
+  .pathFilter form,
+  .pathFilter .filterFind {
+    gap: 2px;
+  }
+  .pathFilter .filterSymbol {
+    display: none;
+  }
+  .pathFilter .pathSuggestions {
+    width: min(280px, 83vw);
+  }
 }
 @media (max-width: 1000px) {
   .saveExample span {

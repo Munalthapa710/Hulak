@@ -1,8 +1,21 @@
 import { confirmDialog } from "./dialogs.js";
 import React, { useState, useEffect } from "react";
-import { UserRound, Mail, ArrowRight, Users } from "lucide-react";
+import {
+  UserRound,
+  Mail,
+  Zap,
+  Eye,
+  EyeOff,
+  Users,
+  Layers,
+  LogOut,
+  CheckCircle2,
+} from "lucide-react";
+import "./access.css";
 const [, id, secret] = location.hash.split("/");
 const inviting = location.hash.startsWith("#invite/");
+const recovering = location.hash.startsWith("#reset/");
+if (recovering) window.history.replaceState(null, "", "/");
 let ssoEnabled = false;
 let googleSSO = false;
 const ssoReturn = "relay-sso-return";
@@ -33,17 +46,28 @@ export async function request(path, body) {
   if (!result.ok) throw Error(data.error || "Unable to connect.");
   return data;
 }
-export function Account({ user, dialog = false }) {
-  const [mode, set] = useState("login"),
+export function Account({ user, dialog = false, initialMode = "login" }) {
+  const [mode, set] = useState(recovering ? "reset" : initialMode),
+    [email, setEmail] = useState(""),
+    [visible, reveal] = useState(false),
+    [notice, inform] = useState(""),
     [busy, B] = useState(false),
     [error, E] = useState("");
   const register = mode === "register";
+  const forgot = mode === "forgot",
+    reset = mode === "reset";
+  function switchTo(next) {
+    set(next);
+    reveal(false);
+    E("");
+    inform("");
+  }
   async function signIn() {
     if (
       user &&
-      !await confirmDialog(
+      !(await confirmDialog(
         "Link your current account to a verified provider identity with the same email address?",
-      )
+      ))
     )
       return;
     B(true);
@@ -71,12 +95,38 @@ export function Account({ user, dialog = false }) {
     E("");
     try {
       const body = Object.fromEntries(new FormData(e.currentTarget));
+      if (!user && forgot) {
+        await request("/api/auth", { action: "forgot", email });
+        inform(
+          "If a Relay password account matches this email, a reset link will arrive shortly. Check your spam folder too.",
+        );
+        B(false);
+        return;
+      }
+      if (!user && reset) {
+        if (body.password !== body.confirm)
+          throw Error("The passwords don’t match.");
+        await request("/api/auth", {
+          action: "reset",
+          account: id,
+          secret,
+          password: body.password,
+        });
+        switchTo("login");
+        inform("Password updated. Sign in with your new password.");
+        B(false);
+        return;
+      }
       if (body.action === "accept") {
         await request("/api/team?action=accept&id=" + id, { secret });
         location.replace("/#team/" + id);
         return;
       }
-      await request("/api/auth", { ...body, action: user ? "logout" : mode });
+      await request("/api/auth", {
+        ...body,
+        remember: body.remember === "on",
+        action: user ? "logout" : mode,
+      });
       if (user && !inviting) location.assign("/");
       else location.reload();
     } catch (e) {
@@ -85,8 +135,8 @@ export function Account({ user, dialog = false }) {
     }
   }
   return (
-    <div className="identity">
-      {inviting && (
+    <div className={user ? "identity relayProfile" : "identity relayAccess"}>
+      {inviting && user && (
         <>
           <h2>Join a team</h2>
           <p>Use the email address that received this invitation.</p>
@@ -94,10 +144,13 @@ export function Account({ user, dialog = false }) {
       )}
       {user ? (
         <>
-          <strong>
-            <UserRound />
-            {user.email}
-          </strong>
+          <div className="profileHeader">
+            <span>{(user.name || user.email)[0].toUpperCase()}</span>
+            <div>
+              <strong>{user.name || user.email}</strong>
+              <small>{user.name ? user.email : "Relay account"}</small>
+            </div>
+          </div>
           {inviting && (
             <form onSubmit={submit}>
               <input type="hidden" name="action" value="accept" />
@@ -108,7 +161,11 @@ export function Account({ user, dialog = false }) {
           )}
           {!inviting && (
             <>
-              <a href="/">Personal workspace</a>
+              <small>Workspaces</small>
+              <a href="/">
+                <Layers />
+                Personal workspace
+              </a>
               {Object.entries(user.teams).map(([key, name]) => (
                 <a key={key} href={"/#team/" + key}>
                   <Users />
@@ -119,59 +176,166 @@ export function Account({ user, dialog = false }) {
           )}
           <form onSubmit={submit}>
             <button className="outline" disabled={busy}>
+              <LogOut />
               Log out
             </button>
           </form>
         </>
       ) : (
         <>
-          <div className="switch">
-            {["login", "register"].map((m) => (
-              <button
-                key={m}
-                className={mode === m ? "on" : ""}
-                onClick={() => {
-                  set(m);
-                  E("");
-                }}
-              >
-                {m === "login" ? "Log in" : "Register"}
-              </button>
-            ))}
+          <div className="accessBrand">
+            <i>
+              <Zap fill="currentColor" />
+            </i>
+            Relay
           </div>
-          <form onSubmit={submit}>
-            <label>
-              Email
-              <input
-                className="outline"
-                type="email"
-                required
-                name="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-              />
-            </label>
-            <label>
-              Password
-              <input
-                className="outline"
-                type="password"
-                required
-                name="password"
-                minLength={10}
-                maxLength={256}
-                placeholder="At least 10 characters"
-                autoComplete={register ? "new-password" : "current-password"}
-              />
-            </label>
-            <button className="primary" disabled={busy}>
-              {busy ? "Please wait…" : register ? "Create account" : "Log in"}{" "}
-              <ArrowRight />
-            </button>
-          </form>
+          <h2>
+            {register
+              ? "Create your Relay account"
+              : forgot
+                ? "Reset your password"
+                : reset
+                  ? "Create a new password"
+                  : inviting
+                    ? "Join your Relay team"
+                    : "Sign in to Relay"}
+          </h2>
+          {inviting && (
+            <p>Use the email address that received your invitation.</p>
+          )}
+          {forgot && !notice && (
+            <p>Enter your Relay account email to get a one-time reset link.</p>
+          )}
+          {notice && (
+            <p className="accessNotice" aria-live="polite">
+              <CheckCircle2 />
+              {notice}
+            </p>
+          )}
+          {!(forgot && notice) && (
+            <form key={mode} onSubmit={submit}>
+              {register && (
+                <label>
+                  Full name{" "}
+                  <input
+                    className="outline"
+                    autoComplete="name"
+                    name="name"
+                    maxLength={64}
+                    placeholder="Optional"
+                  />
+                </label>
+              )}
+              {!reset && (
+                <label>
+                  Email
+                  <input
+                    className="outline"
+                    type="email"
+                    required
+                    name="email"
+                    autoFocus={!register}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                  />
+                </label>
+              )}
+              {!forgot && (
+                <>
+                  <div className="accessPassword">
+                    <label htmlFor="relayPassword">
+                      {reset ? "New password" : "Password"}
+                    </label>
+                    <div>
+                      <input
+                        id="relayPassword"
+                        className="outline"
+                        type={visible ? "text" : "password"}
+                        required
+                        name="password"
+                        minLength={10}
+                        maxLength={256}
+                        placeholder={
+                          register || reset
+                            ? "At least 10 characters"
+                            : "Enter your password"
+                        }
+                        autoComplete={
+                          register || reset
+                            ? "new-password"
+                            : "current-password"
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="accessEye"
+                        aria-label={visible ? "Hide password" : "Show password"}
+                        onClick={() => reveal(!visible)}
+                      >
+                        {visible ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                  </div>
+                  {reset ? (
+                    <label>
+                      Confirm new password
+                      <input
+                        className="outline"
+                        name="confirm"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        maxLength={256}
+                        type="password"
+                      />
+                    </label>
+                  ) : (
+                    <div className="accessChoices">
+                      <label>
+                        <input type="checkbox" name="remember" defaultChecked />
+                        Stay signed in
+                      </label>
+                      {!register && (
+                        <button
+                          type="button"
+                          className="accessLink"
+                          disabled={busy}
+                          onClick={() => switchTo("forgot")}
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+              <button
+                className="primary"
+                aria-label={mode === "login" ? "Log in" : undefined}
+                disabled={busy}
+              >
+                {busy
+                  ? "Please wait…"
+                  : register
+                    ? "Create account"
+                    : forgot
+                      ? "Send reset link"
+                      : reset
+                        ? "Update password"
+                        : "Sign in"}
+              </button>
+            </form>
+          )}
         </>
       )}
+      {ssoEnabled && !forgot && !reset && !user && (
+        <div className="accessOr">or</div>
+      )}
       {ssoEnabled &&
+        !forgot &&
+        !reset &&
         (user?.ssoLinked ? (
           <small>Single sign-on linked</small>
         ) : (
@@ -187,6 +351,27 @@ export function Account({ user, dialog = false }) {
           </button>
         ))}
       {error && <p role="alert">{error}</p>}
+      {!user && (
+        <div className="accessSwitch">
+          {mode === "login"
+            ? "New to Relay?"
+            : register
+              ? "Already have an account?"
+              : ""}
+          <button
+            className="accessLink"
+            aria-label={mode === "login" ? "Register" : undefined}
+            disabled={busy}
+            onClick={() => switchTo(mode === "login" ? "register" : "login")}
+          >
+            {mode === "login"
+              ? "Create account"
+              : register
+                ? "Sign in"
+                : "Back to sign in"}
+          </button>
+        </div>
+      )}
       {!dialog && <a href="/">Back to workspace</a>}
     </div>
   );
@@ -277,6 +462,14 @@ export function Session({ App }) {
       .catch(() => U(null));
   }, []);
   if (user === undefined) return <center>Opening Relay…</center>;
+  if (recovering)
+    return (
+      <div className="overlay">
+        <div className="dialog" role="dialog" aria-label="Relay account">
+          <Account user={null} />
+        </div>
+      </div>
+    );
   if (message)
     return (
       <div className="overlay">
@@ -293,7 +486,7 @@ export function Session({ App }) {
     return (
       <div className="overlay">
         <div className="dialog">
-          <strong>Relay</strong>
+          {user && <strong>Relay</strong>}
           <Account user={user} />
         </div>
       </div>

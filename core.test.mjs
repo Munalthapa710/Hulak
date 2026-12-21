@@ -1,4 +1,82 @@
 import test from "node:test";
+import { responseDiff, inspectSample } from "./response-diff.js";
+import * as treeFixture from "./collections.js";
+test("Response comparisons show deterministic line numbers without resending", () => {
+  const diff = responseDiff("A\nB\nC", "A\nnew\nC\nlast");
+  assert.deepEqual(
+    diff.rows.filter((v) => v.kind !== "same"),
+    [
+      { kind: "removed", old: 2, value: "B" },
+      { kind: "added", current: 2, value: "new" },
+      { kind: "added", current: 4, value: "last" },
+    ],
+  );
+  assert.equal(diff.added, 2);
+  assert.equal(diff.removed, 1);
+  assert.equal(responseDiff("stable", "stable").rows.length, 0);
+  assert.equal(responseDiff("one", "").removed, 1);
+  assert.throws(() => responseDiff("x".repeat(300001), ""), /300,000/);
+  assert.throws(
+    () => responseDiff("x\n".repeat(1500), "y\n".repeat(1500)),
+    /Too many/,
+  );
+});
+test("Offline cookie sample reports attribute mismatches without retaining its value", () => {
+  const result = inspectSample(
+    "Set-Cookie: theme=dark; Domain=example.test; Path=/api; Max-Age=60; Secure; HttpOnly",
+    "https://sub.example.test/api/items",
+    10,
+  );
+  assert.deepEqual(result.flags, []);
+  assert.equal(result.expires, 60010);
+  assert.equal(result.httpOnly, true);
+  assert.ok(!JSON.stringify(result).includes("dark"));
+  const bad = inspectSample(
+    "theme=light; Path=/api; Secure; Max-Age=0",
+    "http://example.test/apix",
+  );
+  assert.equal(bad.flags.length, 3);
+  assert.throws(
+    () => inspectSample("incomplete", "https://example.test/"),
+    /name=value/,
+  );
+});
+test("Tree operations sort naturally, leave inputs intact and preserve request IDs", () => {
+  const source = treeFixture.organize(
+    ["Route 10", "Route 2", "Alpha"].map((name, i) => ({
+      id: "r" + i,
+      group: "Local",
+      name,
+    })),
+  );
+  const root = source.layout[0].id;
+  const copy = treeFixture.sortChildren(source, root);
+  assert.deepEqual(
+    copy.items.map((i) => i.id),
+    ["r2", "r1", "r0"],
+  );
+  assert.deepEqual(
+    source.items.map((i) => i.id),
+    ["r0", "r1", "r2"],
+  );
+  assert.deepEqual(
+    treeFixture.sortChildren(copy, root, true).items.map((i) => i.id),
+    ["r0", "r1", "r2"],
+  );
+  assert.equal(
+    treeFixture.renameEntry(copy, "r2", "Extra").items[0].name,
+    "Extra",
+  );
+  assert.equal(copy.items[0].name, "Alpha");
+  assert.throws(() => treeFixture.renameEntry(copy, "r2", " "));
+  assert.throws(() => treeFixture.renameEntry(copy, root, "different"));
+  const nodes = treeFixture.entries(
+    treeFixture.addFolder(source, root, "Folder").layout,
+  );
+  const collapsed = treeFixture.disclose(nodes, [], true);
+  assert.equal(collapsed.length, 2);
+  assert.deepEqual(treeFixture.disclose(nodes, collapsed, false, root), []);
+});
 import { selectJson } from "./response-filter.js";
 import { exportCollection } from "./core.js";
 import { composerMethod } from "./http-method.js";
@@ -9,7 +87,52 @@ test("read-only response paths support wildcards, quoted keys and negative index
   assert.deepEqual(selectJson(raw, '$.data[*]["full.name"]'), ["A", "B"]);
   assert.deepEqual(selectJson(raw, "$.data[-1]['full.name']"), ["B"]);
   assert.deepEqual(selectJson(raw, "$.data.constructor"), []);
-  assert.throws(() => selectJson(raw, "$.data[?(@.secret)]"));
+  assert.deepEqual(selectJson(raw, "$.data[?(@.secret)]"), []);
+  assert.throws(() => selectJson(raw, "$.data[?(@.name.toLowerCase())]"));
+});
+test("response filters support recursive descent and strict, grouped comparisons", () => {
+  const raw = JSON.stringify({
+    min: 2,
+    groups: [
+      {
+        rows: [
+          { id: 1, role: "admin", opt: false },
+          { id: 2, role: "editor", opt: null },
+        ],
+      },
+      {
+        rows: [
+          { id: 3, role: "viewer" },
+          { id: "4", role: "admin" },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(selectJson(raw, "$..id"), [1, 2, 3, "4"]);
+  assert.deepEqual(
+    selectJson(
+      raw,
+      "$..rows[?(@.id >= $.min && (@.role == 'editor' || @.role == 'admin'))].id",
+    ),
+    [2],
+  );
+  assert.deepEqual(selectJson(raw, "$..rows[?(@.opt)].id"), [1, 2]);
+  assert.deepEqual(selectJson(raw, "$..rows[?(@.opt == null)].id"), [2]);
+  assert.deepEqual(selectJson(raw, "$..rows[?(!@.opt)].id"), [3, "4"]);
+  assert.deepEqual(selectJson(raw, "$..rows[?(@.id == 4)]"), []);
+  assert.deepEqual(selectJson(raw, "$..rows[1,0].id"), [2, 1, "4", 3]);
+  assert.deepEqual(selectJson(raw, "$..rows[?(@.constructor)]"), []);
+  for (const expr of [
+    "$..",
+    "$..rows[?(@.id = 2)]",
+    "$..rows[?(@.name())]",
+    "$..rows[?(@.id > 0; false)]",
+  ])
+    assert.throws(() => selectJson(raw, expr));
+  assert.throws(
+    () => selectJson(JSON.stringify(Array(10001).fill(1)), "$[*]"),
+    /10,000/,
+  );
 });
 test("standalone collections keep separate variables and safe custom verbs", () => {
   const root = (name, port) => ({

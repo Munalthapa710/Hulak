@@ -3,6 +3,83 @@ import assert from "node:assert/strict";
 import { auth, team, outbox } from "./fake.test.mjs";
 import { make } from "./core.js";
 import { organize, addFolder, moveNode } from "./collections.js";
+test("Password recovery keeps the public result uniform, enforces the cooldown, and revokes earlier sessions", async () => {
+  const a = client(),
+    b = client();
+  const email = "fixture-recovery@example.org",
+    password = "mock-password-42";
+  await a(auth, "POST", {
+    action: "register",
+    email,
+    password,
+    name: "Maya Test",
+  });
+  const count = outbox.length;
+  const forgot = (address) =>
+    b(auth, "POST", { action: "forgot", email: address });
+  const unknown = await forgot("unknown-fixture@example.org");
+  assert.equal(outbox.length, count);
+  assert.deepEqual(await forgot(email), unknown);
+  assert.equal(outbox.length, count + 1);
+  await forgot(email);
+  assert.equal(outbox.length, count + 1);
+  const mail = outbox.at(-1);
+  assert.equal(mail.to, email);
+  const [, account, secret] = mail.text.match(
+    /#reset\/([a-f0-9]{64})\/([a-f0-9]{64})/,
+  );
+  const reset = {
+    action: "reset",
+    account,
+    secret,
+    password: "new-example-password",
+  };
+  await b(auth, "POST", { ...reset, secret: "x".repeat(64) }, {}, 400);
+  await b(auth, "POST", { ...reset, password: "short" }, {}, 400);
+  await b(auth, "POST", reset);
+  await b(auth, "POST", reset, {}, 400);
+  assert.equal((await a(auth, "GET")).user, null);
+  await b(auth, "POST", { email, password, action: "login" }, {}, 401);
+  assert.equal(
+    (
+      await b(auth, "POST", {
+        email,
+        password: reset.password,
+        action: "login",
+      })
+    ).user.name,
+    "Maya Test",
+  );
+});
+test("Stay signed in controls whether the Relay login cookie persists", async () => {
+  const body = {
+    email: "fixture-temporary@example.org",
+    action: "register",
+    password: "temporary-example",
+    remember: false,
+  };
+  let value;
+  const res = {
+    setHeader(k, v) {
+      if (k === "Set-Cookie") value = v;
+    },
+    json() {},
+    status(n) {
+      throw Error("Unexpected auth status " + n);
+    },
+  };
+  const post = () =>
+    auth(
+      { headers: { "content-type": "application/json" }, method: "POST", body },
+      res,
+    );
+  await post();
+  assert.doesNotMatch(value, /Max-Age|Expires/);
+  body.remember = true;
+  body.action = "login";
+  await post();
+  assert.match(value, /Max-Age=604800/);
+});
 function client() {
   let cookie = "";
   return async (fn, method, body = {}, query = {}, expected = 200) => {

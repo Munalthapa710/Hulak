@@ -1,4 +1,7 @@
 import { chromium } from "playwright-core";
+import { checkBodyParity } from "./body-parity.browser.mjs";
+import { checkCollectionParity } from "./collection-parity.browser.mjs";
+import { checkResponseParity } from "./response-parity.browser.mjs";
 import { isolatedApi } from "./fixtures/isolated-api.mjs";
 import { readFile } from "node:fs/promises";
 import { make } from "./core.js";
@@ -86,8 +89,136 @@ async function register(p, email) {
   p.setDefaultTimeout(10000);
   await click(p, "Register");
   await p.getByLabel("Email", { exact: true }).fill(email);
-  await p.getByLabel("Password").fill("temporary-example-4");
+  await p.getByLabel("Password", { exact: true }).fill("temporary-example-4");
   await click(p, "Create account");
+}
+async function checkRequestDetails(page, base) {
+  await page.goto(base);
+  await click(page, "New request");
+  await click(page, "Settings");
+  await page.getByLabel("Request timeout", { exact: true }).selectOption("5");
+  await page
+    .getByRole("switch", { name: "Automatically follow redirects" })
+    .uncheck();
+  await click(page, "Save");
+  await page.reload();
+  await click(page, "Settings");
+  assert.equal(
+    await page.getByLabel("Request timeout", { exact: true }).inputValue(),
+    "5",
+  );
+  assert.equal(
+    await page
+      .getByRole("switch", { name: "Automatically follow redirects" })
+      .isChecked(),
+    false,
+  );
+  await click(page, "Reset to defaults");
+  assert.equal(
+    await page.getByLabel("Request timeout", { exact: true }).inputValue(),
+    "30",
+  );
+  await click(page, "Cookies");
+  await page.getByText("Sample passed the basic attribute checks.").waitFor();
+  await page
+    .getByLabel("Sample request URL")
+    .fill("http://example.test/elsewhere");
+  await page.getByText("Secure requires HTTPS.").waitFor();
+  await click(page, "Close");
+  await page.getByRole("button", { name: /^Params/ }).click();
+  const url = page.getByLabel("Request URL");
+  let sent = 0;
+  page.on("request", (r) => {
+    if (r.url().startsWith(base + "/api/demo")) sent++;
+  });
+  await url.fill(base + "/api/demo?limit=1");
+  await click(page, "Send");
+  await page
+    .locator(".code")
+    .getByText(/Maya Sharma/)
+    .first()
+    .waitFor();
+  await url.fill(base + "/api/demo?limit=3");
+  await click(page, "Send");
+  await page
+    .locator(".code")
+    .getByText(/Alex Morgan/)
+    .first()
+    .waitFor();
+  await click(page, "Compare");
+  await page
+    .locator(".diffLines .added")
+    .filter({ hasText: "Alex Morgan" })
+    .first()
+    .waitFor();
+  await page.getByLabel("Changes only").check();
+  assert.equal(await page.locator(".diffLines .same").count(), 0);
+  if (process.env.RELAY_UI_CHECK)
+    await page.screenshot({ path: "relay-compare-check.png" });
+  await page.getByLabel("Compare section").selectOption("Headers");
+  assert.equal(sent, 2);
+  console.log(
+    "Settings persistence, offline cookie attributes and comparing responses without re-sending passed",
+  );
+}
+async function checkAccountFlow(page, base) {
+  await page.goto(base);
+  await page.getByText("Start your workspace").waitFor();
+  if (process.env.RELAY_UI_CHECK)
+    await page.screenshot({ path: "relay-home-check.png" });
+  await click(page, "Sign up");
+  await page.getByText("Create your Relay account", { exact: true }).waitFor();
+  await page.getByLabel("Full name").fill("Test Account");
+  const email = "browser-recovery@example.org";
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("test-data-only");
+  await click(page, "Show password");
+  assert.equal(await password.getAttribute("type"), "text");
+  await click(page, "Hide password");
+  await page.getByLabel("Stay signed in").uncheck();
+  if (process.env.RELAY_UI_CHECK)
+    await page.screenshot({ path: "relay-signup-check.png" });
+  await click(page, "Create account");
+  await page.getByLabel("Account", { exact: true }).waitFor();
+  await click(page, "Account");
+  await page.getByText("Test Account", { exact: true }).waitFor();
+  await click(page, "Log out");
+  await click(page, "Log in / Register");
+  await page.getByText("Sign in to Relay", { exact: true }).waitFor();
+  if (process.env.RELAY_UI_CHECK)
+    await page.screenshot({ path: "relay-login-check.png" });
+  await page.setViewportSize({ width: 390, height: 790 });
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await click(page, "Forgot password?");
+  await click(page, "Send reset link");
+  await page.locator(".accessNotice").waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    true,
+  );
+  const message = outbox.find(
+    (m) => m.to === email && m.subject === "Reset your Relay password",
+  );
+  assert.ok(message);
+  const link = message.text.match(/#reset\/[a-f0-9]{64}\/[a-f0-9]{64}/)[0];
+  await page.goto(base + "/?from=mail" + link);
+  await page
+    .getByLabel("New password", { exact: true })
+    .fill("new-example-password");
+  await page.getByLabel("Confirm new password").fill("new-example-password");
+  await click(page, "Update password");
+  await page.getByText(/Password updated/).waitFor();
+  assert.equal(new URL(page.url()).hash, "");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await password.fill("new-example-password");
+  await click(page, "Log in");
+  await page.getByLabel("Account", { exact: true }).waitFor();
+  console.log(
+    "Guest home, registration, profile, login and mock email password reset passed",
+  );
 }
 async function checkVariableWorkflows() {
   const variablesPage = await browser.newPage({
@@ -289,6 +420,28 @@ async function checkVariableWorkflows() {
   );
 }
 try {
+  for (const check of [
+    checkAccountFlow,
+    checkCollectionParity,
+    checkBodyParity,
+    checkResponseParity,
+    checkRequestDetails,
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 870 },
+    });
+    page.setDefaultTimeout(10000);
+    page.on("pageerror", (e) => console.error("Browser exception", e.message));
+    try {
+      await check(page, base);
+    } catch (error) {
+      if (process.env.RELAY_UI_CHECK)
+        await page.screenshot({ path: "relay-parity-error.png" });
+      throw error;
+    } finally {
+      await page.close();
+    }
+  }
   await checkVariableWorkflows();
   const sandboxPage = await browser.newPage();
   sandboxPage.setDefaultTimeout(10000);
@@ -400,7 +553,7 @@ try {
     .locator("article > .tabs")
     .getByRole("button", { name: "Body", exact: true })
     .click();
-  const probeBody = probe.getByLabel("Request body");
+  const probeBody = probe.getByLabel("Request body", { exact: true });
   const formats = probe.getByLabel("Body type");
   await probeBody.fill(
     '{"name":"Probe","tags":["blue","orange"],"active":true}',
@@ -1625,7 +1778,13 @@ try {
   await click(a, "Send invitation");
   await a.getByText(/Invitation sent/).waitFor();
   const b = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await b.goto(base + "/" + outbox[0].text.match(/#invite\/\S+/)[0]);
+  const invitationEmail = outbox.find(
+    (m) =>
+      m.to === "member@example.org" &&
+      m.subject === "Invitation to a Relay API workspace",
+  );
+  assert.ok(invitationEmail);
+  await b.goto(base + "/" + invitationEmail.text.match(/#invite\/\S+/)[0]);
   await register(b, "member@example.org");
   await click(b, "Accept invitation");
   await b.getByText("View only").waitFor();
@@ -1680,7 +1839,11 @@ try {
   await click(a, "Resolve");
   await b.getByText("Resolved", { exact: true }).waitFor({ timeout: 8000 });
   await click(a, "Versions");
-  await a.getByRole("button", { name: "Compare", exact: true }).first().click();
+  await a
+    .getByRole("dialog")
+    .getByRole("button", { name: "Compare", exact: true })
+    .first()
+    .click();
   await a.getByRole("button", { name: "Restore version" }).waitFor();
   await click(a, "Members");
   await a.getByLabel("Access for member@example.org").waitFor();
@@ -1721,7 +1884,7 @@ try {
   await click(a, "Log out");
   await click(a, "Log in / Register");
   await a.getByLabel("Email", { exact: true }).fill("owner@example.org");
-  await a.getByLabel("Password").fill("temporary-example-4");
+  await a.getByLabel("Password", { exact: true }).fill("temporary-example-4");
   await a.locator("form").getByRole("button", { name: "Log in" }).click();
   await click(a, "Account");
   await a.getByRole("link", { name: "Team workspace" }).waitFor();

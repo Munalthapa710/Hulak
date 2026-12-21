@@ -5,8 +5,28 @@ import React, {
   useLayoutEffect,
   useMemo,
   useEffect,
+  useImperativeHandle,
 } from "react";
-import { FileUp, Trash2, Braces, X, Plus } from "lucide-react";
+import {
+  FileUp,
+  Trash2,
+  Braces,
+  X,
+  Plus,
+  Search,
+  ArrowUp,
+  ArrowDown,
+  ChevronRight,
+  Replace,
+  ReplaceAll,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  bodyMatches,
+  replaceBodyMatches,
+  indentBody,
+  breakBodyLine,
+} from "./raw-editor.js";
 import { bodyModes, fieldRows, graphFields, rawTypes } from "./body.js";
 import "./body.css";
 import { headerRows, editHeaders, editHeaderText } from "./request-fields.js";
@@ -266,12 +286,188 @@ function highlightBody(text, mode) {
   return parts;
 }
 
-function RawBody({ children, mode }) {
+// Apply the current match across token boundaries without disturbing the
+// source, syntax colors, gutter offsets or scroll synchronization.
+function markBodyHit(nodes, start, width) {
+  if (start == null) return nodes;
+  let pos = 0;
+  return React.Children.map(nodes, (node) => {
+    const token = typeof node === "string" ? node : node.props.children;
+    const from = Math.max(0, start - pos);
+    const to = Math.min(token.length, start + width - pos);
+    pos += token.length;
+    if (from >= to) return node;
+    const marked = (
+      <>
+        {token.slice(0, from)}
+        <mark>{token.slice(from, to)}</mark>
+        {token.slice(to)}
+      </>
+    );
+    return typeof node === "string"
+      ? marked
+      : React.cloneElement(node, {}, marked);
+  });
+}
+
+function editText(field, { from, to, insert, anchor, focus }) {
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(from, to);
+  // Chromium integrates insertText with the native textarea undo history.
+  if (!document.execCommand?.("insertText", false, insert)) {
+    field.setRangeText(insert, from, to, "end");
+    field.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        inputType: "insertReplacementText",
+        data: insert,
+      }),
+    );
+  }
+  field.setSelectionRange(anchor, focus);
+}
+
+function RawBody({ children, mode, indent, ref }) {
   const input = useRef(null),
     mirror = useRef(null),
-    gutter = useRef(null);
+    gutter = useRef(null),
+    finder = useRef(null),
+    letTabExit = useRef(false);
+  const [panel, setPanel] = useState("");
+  const [needle, setNeedle] = useState(""),
+    [replacement, setReplacement] = useState("");
+  const [matchCase, toggleCase] = useState(false),
+    [index, setIndex] = useState(0);
+  const [problem, report] = useState("");
+  const view = children.props.readOnly;
   const text = children.props.value.replace(/\r\n?/g, "\n");
   const highlighted = useMemo(() => highlightBody(text, mode), [text, mode]);
+  const matches = useMemo(
+    () => (panel ? bodyMatches(text, needle, matchCase) : []),
+    [text, needle, matchCase, panel],
+  );
+  const current = Math.min(index, Math.max(0, matches.length - 1));
+  const active = matches[current];
+  const output = useMemo(
+    () => markBodyHit(highlighted, active, needle.length),
+    [highlighted, active, needle],
+  );
+  function open(replace = false) {
+    const field = input.current;
+    const selected = field.value.slice(
+      field.selectionStart,
+      field.selectionEnd,
+    );
+    if (selected && selected.length <= 1024 && !selected.includes("\n")) {
+      setNeedle(selected);
+      setIndex(
+        Math.max(
+          0,
+          bodyMatches(text, selected, matchCase).indexOf(field.selectionStart),
+        ),
+      );
+    }
+    setPanel(replace && !view ? "replace" : "find");
+    report("");
+    finder.current?.select();
+  }
+  useImperativeHandle(ref, () => ({ open }));
+  useLayoutEffect(() => {
+    if (panel) finder.current?.select();
+  }, [panel]);
+  function close() {
+    setPanel("");
+    input.current.focus({ preventScroll: true });
+    if (active != null)
+      input.current.setSelectionRange(active, active + needle.length);
+  }
+  function move(direction) {
+    if (matches.length)
+      setIndex((current + direction + matches.length) % matches.length);
+  }
+  function replace(all) {
+    if (view || active == null) return;
+    try {
+      const value = replaceBodyMatches(
+        text,
+        all ? matches : [active],
+        needle.length,
+        replacement,
+      );
+      const from = all ? 0 : active,
+        to = all ? text.length : active + needle.length;
+      const cursor = all ? 0 : from + replacement.length;
+      editText(input.current, {
+        from,
+        to,
+        insert: all ? value : replacement,
+        anchor: cursor,
+        focus: cursor,
+      });
+      const next = bodyMatches(value, needle, matchCase).findIndex(
+        (pos) => pos >= cursor,
+      );
+      setIndex(Math.max(0, next));
+      report("");
+      finder.current?.focus({ preventScroll: true });
+    } catch (error) {
+      report(error.message);
+    }
+  }
+  function keyboard(e) {
+    if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+    const modifier = e.ctrlKey || e.metaKey;
+    if (
+      modifier &&
+      !e.altKey &&
+      !e.shiftKey &&
+      ["KeyF", "KeyH"].includes(e.code)
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      open(e.code === "KeyH");
+      return;
+    }
+    if (e.key === "Escape") {
+      if (panel) {
+        e.preventDefault();
+        close();
+      } else letTabExit.current = true;
+      return;
+    }
+    if (e.target !== input.current) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.target.name === "replacement") replace(modifier);
+        else if (e.target === finder.current) move(e.shiftKey ? -1 : 1);
+        else e.target.click();
+      }
+      return;
+    }
+    const release = letTabExit.current;
+    letTabExit.current = false;
+    if (view || modifier || e.altKey || (release && e.key === "Tab")) return;
+    const { selectionStart: start, selectionEnd: end } = input.current;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const edit = indentBody(text, start, end, indent, e.shiftKey);
+      if (edit.insert !== text.slice(edit.from, edit.to))
+        editText(input.current, edit);
+    } else if (e.key === "Enter" && !e.shiftKey && mode !== "text") {
+      const edit = breakBodyLine(
+        text,
+        start,
+        end,
+        indent,
+        mode === "json" || mode === "javascript",
+      );
+      if (edit.insert !== "\n") {
+        e.preventDefault();
+        editText(input.current, edit);
+      }
+    }
+  }
   const lines = useMemo(() => {
     const count = text.split("\n").length;
     return Array.from({ length: count }, (_, i) => i + 1).join("\n");
@@ -286,23 +482,159 @@ function RawBody({ children, mode }) {
   }
   useLayoutEffect(sync, [text]);
   useLayoutEffect(() => {
+    if (active == null) return;
+    const marker = mirror.current?.querySelector("mark");
+    if (!marker) return;
+    const field = input.current;
+    if (
+      marker.offsetTop < field.scrollTop ||
+      marker.offsetTop + marker.offsetHeight >
+        field.scrollTop + field.clientHeight
+    )
+      field.scrollTop = Math.max(0, marker.offsetTop - field.clientHeight / 2);
+    if (
+      marker.offsetLeft < field.scrollLeft ||
+      marker.offsetLeft + marker.offsetWidth >
+        field.scrollLeft + field.clientWidth
+    )
+      field.scrollLeft = Math.max(0, marker.offsetLeft - 24);
+    sync();
+  }, [active, panel, needle, text]);
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(sync);
     observer.observe(input.current);
     return () => observer.disconnect();
   }, []);
   return (
-    <div className="jsonBody">
+    <div
+      className={"jsonBody" + (panel ? " findingBody" : "")}
+      onKeyDown={keyboard}
+    >
+      {panel && (
+        <div
+          className="bodyFind"
+          role="search"
+          aria-label="Request body search"
+        >
+          <div className="bodyFindRow">
+            {!view && (
+              <button
+                aria-label="Toggle replace"
+                title="Replace (Ctrl+H)"
+                aria-expanded={panel === "replace"}
+                onClick={() =>
+                  setPanel(panel === "replace" ? "find" : "replace")
+                }
+              >
+                <ChevronRight />
+              </button>
+            )}
+            <input
+              ref={finder}
+              aria-label="Find in request body"
+              placeholder="Find"
+              value={needle}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={1024}
+              onChange={(e) => {
+                setNeedle(e.target.value);
+                setIndex(0);
+                report("");
+              }}
+            />
+            <button
+              title="Match case"
+              aria-label="Match case"
+              aria-pressed={matchCase}
+              onClick={() => {
+                toggleCase(!matchCase);
+                setIndex(0);
+              }}
+            >
+              Aa
+            </button>
+            <span aria-live="polite">
+              {matches.length
+                ? current + 1 + " / " + matches.length
+                : needle
+                  ? "No results"
+                  : "0 / 0"}
+            </span>
+            <button
+              aria-label="Previous match"
+              title="Previous (Shift+Enter)"
+              disabled={!matches.length}
+              onClick={() => move(-1)}
+            >
+              <ArrowUp />
+            </button>
+            <button
+              aria-label="Next match"
+              title="Next (Enter)"
+              disabled={!matches.length}
+              onClick={() => move(1)}
+            >
+              <ArrowDown />
+            </button>
+            <button
+              aria-label="Close body search"
+              title="Close (Esc)"
+              onClick={close}
+            >
+              <X />
+            </button>
+          </div>
+          {panel === "replace" && !view && (
+            <div className="bodyFindRow bodyReplaceRow">
+              <input
+                name="replacement"
+                aria-label="Replace with"
+                placeholder="Replace"
+                autoComplete="off"
+                spellCheck={false}
+                value={replacement}
+                maxLength={8192}
+                onChange={(e) => {
+                  setReplacement(e.target.value);
+                  report("");
+                }}
+              />
+              <button
+                aria-label="Replace match"
+                title="Replace (Enter)"
+                disabled={!matches.length}
+                onClick={() => replace(false)}
+              >
+                <Replace />
+              </button>
+              <button
+                aria-label="Replace all matches"
+                title="Replace all (Ctrl+Enter)"
+                disabled={!matches.length}
+                onClick={() => replace(true)}
+              >
+                <ReplaceAll />
+              </button>
+            </div>
+          )}
+          {problem && <small role="alert">{problem}</small>}
+        </div>
+      )}
       <div className="jsonLines" ref={gutter} aria-hidden="true">
         {lines}
       </div>
       <div className="jsonSource">
         <div className="jsonMirror" ref={mirror} aria-hidden="true">
-          {highlighted}
+          {output}
           {text.endsWith("\n") && "\u200b"}
         </div>
         {React.cloneElement(children, {
           ref: input,
           onScroll: sync,
+          "aria-keyshortcuts": "Control+f Meta+f Control+h",
+          title:
+            "Find (Ctrl+F) · Replace (Ctrl+H) · Indent (Tab) · Outdent (Shift+Tab) · Esc then Tab to leave",
           wrap: "off",
         })}
       </div>
@@ -310,7 +642,7 @@ function RawBody({ children, mode }) {
   );
 }
 
-function formatXML(source) {
+function formatXML(source, indentUnit) {
   if (/<!DOCTYPE/i.test(source)) throw Error();
   const doc = new DOMParser().parseFromString(source, "application/xml");
   if (doc.querySelector("parsererror")) throw Error();
@@ -324,13 +656,13 @@ function formatXML(source) {
       )
     )
       return;
-    const pad = "\n" + "  ".repeat(depth);
+    const pad = "\n" + indentUnit.repeat(depth);
     for (const child of nodes) {
       if (child.nodeType === 3) {
         child.remove();
         continue;
       }
-      node.insertBefore(doc.createTextNode(pad + "  "), child);
+      node.insertBefore(doc.createTextNode(pad + indentUnit), child);
       if (child.nodeType === 1) indent(child, depth + 1);
     }
     node.append(doc.createTextNode(pad));
@@ -403,6 +735,14 @@ function RequestBody({
   setSchema,
 }) {
   const [schemaOpen, showSchema] = useState(false);
+  const editor = useRef(null);
+  const [indent, setIndent] = useState(() => {
+    try {
+      const value = localStorage.getItem("relay.bodyIndent");
+      if (["  ", "    ", "\t"].includes(value)) return value;
+    } catch {}
+    return "  ";
+  });
   const [error, F] = useState("");
   const mode = r.bodyMode || "json",
     multipart = mode === "formdata",
@@ -462,8 +802,8 @@ function RequestBody({
       change({
         body:
           mode === "xml"
-            ? formatXML(r.body)
-            : JSON.stringify(JSON.parse(r.body), null, 2),
+            ? formatXML(r.body, indent)
+            : JSON.stringify(JSON.parse(r.body), null, indent),
       });
       F("");
     } catch {
@@ -524,11 +864,41 @@ function RequestBody({
               ? "Files stay in this session"
               : ""}
         </small>
+        {raw && (
+          <button
+            className="bodyFindButton"
+            title="Find (Ctrl+F)"
+            aria-label="Search request body"
+            onClick={() => editor.current?.open()}
+          >
+            <Search />
+          </button>
+        )}
+        {raw && !view && (
+          <select
+            className="bodyIndent"
+            title="Indentation"
+            aria-label="Body indentation"
+            value={indent}
+            onChange={(e) => {
+              setIndent(e.target.value);
+              try {
+                localStorage.setItem("relay.bodyIndent", e.target.value);
+              } catch {}
+            }}
+          >
+            <option value="  ">2 spaces</option>
+            <option value="    ">4 spaces</option>
+            <option value={"\t"}>Tabs</option>
+          </select>
+        )}
         {mode === "json" && (
           <button
+            className="bodySchemaButton"
             aria-expanded={schemaOpen}
             onClick={() => showSchema(!schemaOpen)}
           >
+            <SlidersHorizontal />
             Schema
           </button>
         )}
@@ -564,7 +934,7 @@ function RequestBody({
           save={(file) => setFiles({ 0: file })}
         />
       ) : !form ? (
-        <RawBody mode={mode}>
+        <RawBody mode={mode} ref={editor} indent={indent}>
           <textarea
             aria-label="Request body"
             onKeyDown={(e) => {

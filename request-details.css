@@ -1,0 +1,165 @@
+main .inlineSettings {
+  width: 100%;
+  overflow: auto;
+  max-height: 100%;
+  padding: 6px 4px;
+  display: block;
+}
+main .inlineSettings > label,
+.inlineSettings > .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 6px;
+}
+main .inlineSettings > label {
+  border-bottom: 1px solid var(--line);
+}
+.inlineSettings small,
+.cookieCheck small {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+main .inlineSettings button,
+main .tabs .tools .sampleCookies {
+  color: var(--accent);
+}
+.inlineSettings input[role="switch"] {
+  appearance: none;
+  background: #5e5e5e;
+  width: 31px;
+  height: 18px;
+  border-radius: 10px;
+  flex: none;
+  cursor: pointer;
+  padding: 3px;
+  margin: 0;
+}
+.inlineSettings input[role="switch"]:checked {
+  background: #3578df;
+}
+.inlineSettings input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border-radius: 50%;
+}
+.inlineSettings input[role="switch"]:checked::before {
+  transform: translateX(13px);
+}
+.inlineSettings select,
+.compareToolbar select {
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+.compareResponses {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.compareToolbar,
+.compareInfo,
+.compareToolbar label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.compareToolbar,
+.compareInfo {
+  padding: 7px 6px;
+}
+.compareInfo {
+  background: var(--surface);
+  color: var(--muted);
+  gap: 20px;
+}
+.compareInfo .plus {
+  color: var(--positive);
+}
+.compareInfo .minus {
+  color: var(--danger);
+}
+.diffLines {
+  overflow: auto;
+  flex: 1;
+  min-height: 75px;
+  font:
+    12px/20px Consolas,
+    monospace;
+}
+.diffLines > div {
+  display: grid;
+  grid-template-columns: 42px 42px 22px minmax(0, 1fr);
+  padding: 0 4px;
+}
+.diffLines span {
+  text-align: right;
+  color: var(--muted);
+  padding-right: 6px;
+}
+.diffLines code {
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: none;
+}
+.diffLines .added {
+  background: #193d30;
+  color: #a9f0cb;
+}
+.diffLines .removed {
+  background: #482827;
+  color: #ffc3bb;
+}
+.cookieCheck {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+}
+.cookieCheck p,
+.cookieCheck dl {
+  margin: 0;
+}
+body .cookieCheck label {
+  display: grid;
+  gap: 6px;
+}
+body .cookieCheck input,
+body .cookieCheck textarea {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  width: 100%;
+  font:
+    12px/18px Consolas,
+    monospace;
+  padding: 7px;
+}
+.cookieCheck dl {
+  display: grid;
+  grid-template-columns: 85px 1fr;
+  gap: 5px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  padding: 10px;
+}
+.cookieCheck dt {
+  color: var(--muted);
+}
+.cookieCheck dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cookieCheck .sampleOk {
+  color: var(--positive);
+}
