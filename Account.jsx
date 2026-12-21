@@ -1,5 +1,6 @@
 import { confirmDialog } from "./dialogs.js";
 import React, { useState, useEffect } from "react";
+import hulakLogo from "./assets/hulak-logo.png";
 import {
   UserRound,
   Mail,
@@ -185,7 +186,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
       ) : (
         <>
           <div className="accessBrand" aria-label="Hulak">
-            <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+            <img className="hulakLogo" src={hulakLogo} alt="" />
           </div>
           <div className="accessHeading">
             <h2>

@@ -731,6 +731,13 @@ try {
   });
   await demoPage.goto(base);
   await demoPage.getByText("Start your workspace").waitFor();
+  await demoPage.locator("header .hulakLogo").waitFor();
+  await demoPage.waitForFunction(() => {
+    const logo = document.querySelector("header .hulakLogo");
+    return logo?.complete && logo.naturalWidth > 0;
+  });
+  const favicon = await demoPage.locator('link[rel="icon"]').getAttribute("href");
+  assert.equal((await demoPage.request.get(new URL(favicon, base).href)).status(), 200);
   assert.equal(await demoPage.locator(".tree .entry").count(), 0);
   await click(demoPage, "Import Sample Collection");
   await demoPage.getByLabel("Request URL").waitFor();

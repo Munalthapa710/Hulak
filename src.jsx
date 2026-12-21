@@ -1,6 +1,7 @@
 import { confirmDialog, promptDialog } from "./dialogs.js";
 import { composerMethod } from "./http-method.js";
 import { Vault, useVault } from "./Vault.jsx";
+import hulakLogo from "./assets/hulak-logo.png";
 import { CollectionTree, CollectionDisclosure } from "./CollectionTree.jsx";
 import {
   SampleCookies,
@@ -1122,7 +1123,7 @@ function App({ user }) {
       <>
         <header>
           <b className="brand">
-            <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+            <img className="hulakLogo" src={hulakLogo} alt="" />
             Hulak
           </b>
           <span>Personal workspace</span>
@@ -1173,7 +1174,7 @@ function App({ user }) {
           </div>
           <div className="emptyHome">
             <div className="welcomeMark">
-              <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+              <img className="hulakLogo" src={hulakLogo} alt="" />
             </div>
             <h1>Start your workspace</h1>
             <p className="welcomeLead">
@@ -1441,7 +1442,7 @@ function App({ user }) {
       )}
       <header>
         <b className="brand">
-          <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+          <img className="hulakLogo" src={hulakLogo} alt="" />
           Hulak
         </b>
         <button
