@@ -41,6 +41,16 @@ test("Offline cookie sample reports attribute mismatches without retaining its v
     /name=value/,
   );
 });
+test("Offline cookie sample derives the default path from the request URL", () => {
+  const inspect = (address, attribute = "") =>
+    inspectSample("session=abc" + attribute, "https://example.com" + address).path;
+  assert.equal(inspect("/account/login"), "/account");
+  assert.equal(inspect("/account/"), "/account");
+  assert.equal(inspect("/account"), "/");
+  assert.equal(inspect("/"), "/");
+  assert.equal(inspect("/account/login", "; Path=/custom"), "/custom");
+  assert.equal(inspect("/account/login", "; Path=invalid"), "/account");
+});
 test("Tree operations sort naturally, leave inputs intact and preserve request IDs", () => {
   const source = treeFixture.organize(
     ["Route 10", "Route 2", "Alpha"].map((name, i) => ({
