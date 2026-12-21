@@ -6,6 +6,8 @@ Some tools, file formats and configuration keys use Hulak's earlier name, Relay.
 
 ## Desktop application
 
+**If Windows SmartScreen or macOS blocks the installer**, leave the protection enabled. Open [Hulak](https://hulak.munalthapa710.com.np/) in Chrome or Edge and choose **Install** in the address bar or browser menu. In Safari on macOS Sonoma or later, choose **File → Add to Dock**. This opens the website in its own window and requires internet access. It does not install the Electron package.
+
 Click the download icon in the website header. Windows gets an `.exe`, macOS gets a universal `.dmg` for Intel and Apple silicon, and x86-64 Linux gets an `.AppImage`. On mobile or unrecognized platforms, choose a file from the [desktop release](https://github.com/Munalthapa710/hulak-downloads/releases/tag/v1.0.0). Debian and Ubuntu users can also choose the `.deb` there.
 
 On macOS, open the disk image and drag Hulak to Applications. The current release is unsigned and has not been notarized by Apple. Your operating system may warn you or block installation. Use the [web app](https://hulak.munalthapa710.com.np/) if installation is blocked.

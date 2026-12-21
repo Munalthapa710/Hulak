@@ -1,0 +1,76 @@
+name: Signed desktop installer
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Platform to sign
+        type: choice
+        required: true
+        options:
+          - macos-latest
+          - windows-latest
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.runner }}
+    environment: desktop-signing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run desktop:test
+      - name: Sign and notarize universal Mac app
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          npm run desktop:dist -- --mac dmg --universal -c.forceCodeSigning=true
+          dmg=(release/*.dmg)
+          xcrun notarytool submit "${dmg[0]}" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+          xcrun stapler staple "${dmg[0]}"
+          xcrun stapler validate "${dmg[0]}"
+          spctl --assess --type execute release/mac-universal/Hulak.app
+      - name: Sign Windows app and installer with Microsoft Artifact Signing
+        if: runner.os == 'Windows'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ vars.SIGN_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.SIGN_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.SIGN_PROFILE }}
+          SIGN_PUBLISHER: ${{ vars.SIGN_PUBLISHER }}
+        run: |
+          foreach ($key in 'AZURE_TENANT_ID','AZURE_CLIENT_ID','AZURE_CLIENT_SECRET','SIGN_ENDPOINT','SIGN_ACCOUNT','SIGN_PROFILE','SIGN_PUBLISHER') {
+            if (!(Test-Path "Env:$key") -or ![Environment]::GetEnvironmentVariable($key)) { throw "Missing $key" }
+          }
+          npm run desktop:dist -- --win --x64 -c.forceCodeSigning=true `
+            "-c.win.azureSignOptions.endpoint=$env:SIGN_ENDPOINT" `
+            "-c.win.azureSignOptions.codeSigningAccountName=$env:SIGN_ACCOUNT" `
+            "-c.win.azureSignOptions.certificateProfileName=$env:SIGN_PROFILE" `
+            "-c.win.azureSignOptions.publisherName=$env:SIGN_PUBLISHER"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'release/win-unpacked/Hulak.exe','release/*.exe') {
+            $sig = Get-AuthenticodeSignature $file
+            if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate) { throw "Invalid signature or timestamp: $file" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Signed-Hulak-${{ runner.os }}
+          path: |
+            release/*.exe
+            release/*.dmg
+          if-no-files-found: error

@@ -16,6 +16,8 @@ Thumbs.db
 coverage/
 *.log
 *.png
+!public/hulak-192.png
+!public/hulak-512.png
 !assets/hulak-logo.png
 !assets/workspace.png
 !desktop/icon.png

@@ -11,6 +11,15 @@ The repository includes addresses for the upstream installation. Change these **
 3. Set `APP_URL` in [`desktop/policy.cjs`](desktop/policy.cjs) before packaging. Change the download link in [`src.jsx`](src.jsx), the application ID in `package.json`, and the installer branding for your distribution.
 4. Update the corresponding expectations in `cloud.test.mjs`, `sso.test.mjs`, and `desktop.test.mjs`. Run the [checks](CONTRIBUTING.md#checks).
 
+## Signed desktop releases
+
+Create a GitHub Actions environment named `desktop-signing`, restrict deployments to `main` and require reviewer approval. Configure only the platform you plan to build. Keep private keys and passwords in environment secrets.
+
+- **macOS:** Export the Apple Developer ID Application certificate and private key as a password-protected P12. Set `MAC_CERT_P12_BASE64` (base64 of that file), `MAC_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` as secrets. The Apple account must have notarization access.
+- **Windows:** Configure a Microsoft Artifact Signing public trust certificate profile. Give the service principal the certificate profile signer role scoped to that profile. Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and environment variables `SIGN_ENDPOINT`, `SIGN_ACCOUNT`, `SIGN_PROFILE`, `SIGN_PUBLISHER` matching the regional endpoint, account name, profile name and certificate publisher. SmartScreen may still warn while reputation develops.
+
+Run **Actions → Signed desktop installer** from `main` for each configured platform. Test the resulting artifacts on clean machines before publishing a new version and updating download links. The **Desktop builds** workflow remains unsigned for development.
+
 ## Configure services
 
 Import the fork into a separate Vercel project using Node.js 24. Keep the repository's `vercel.json` headers and build command. Connect a **private** Blob store. Configure environment variables in the appropriate deployment scope. Use separate development storage and mail accounts for testing.

@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "Hulak API Workspace",
+  "short_name": "Hulak",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101216",
+  "theme_color": "#101216",
+  "icons": [
+    { "src": "/hulak-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/hulak-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
