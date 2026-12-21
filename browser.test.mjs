@@ -732,6 +732,10 @@ try {
   });
   await demoPage.goto(base);
   await demoPage.getByText("Start your workspace").waitFor();
+  assert.equal(
+    await demoPage.getByRole("link", { name: "Download Hulak desktop" }).getAttribute("href"),
+    "https://github.com/Munalthapa710/hulak-downloads/releases/latest",
+  );
   await demoPage.locator("header .hulakLogo").waitFor();
   await demoPage.waitForFunction(() => {
     const logo = document.querySelector("header .hulakLogo");
@@ -743,6 +747,7 @@ try {
   assert.equal(await demoPage.getByRole("button", { name: "Import Sample Collection" }).count(), 0);
   await importBrowserRequests(demoPage, base);
   await demoPage.getByLabel("Request URL").waitFor();
+  await demoPage.getByRole("link", { name: "Download Hulak desktop" }).waitFor();
   assert.equal(automatic, 0);
   assert.equal(await demoPage.locator(".tree .containerName").count(), 2);
   const tokenPage = await browser.newPage();

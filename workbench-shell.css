@@ -121,6 +121,18 @@ header .brand svg {
 header button {
   padding: 5px 8px;
 }
+header .desktopDownload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  padding: 6px 8px;
+  border-radius: 5px;
+  flex: none;
+}
+header .desktopDownload:hover {
+  background: var(--chosen);
+}
 header .quickJump {
   width: clamp(175px, 25vw, 410px);
   height: 27px;

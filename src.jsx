@@ -142,6 +142,20 @@ import { Variables, References } from "./Variables.jsx";
 import { values, importedRows, protectedKey } from "./variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./Account";
+function DesktopDownload() {
+  return (
+    <a
+      className="desktopDownload"
+      href="https://github.com/Munalthapa710/hulak-downloads/releases/latest"
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Download Hulak desktop"
+      title="Download Hulak desktop"
+    >
+      <Download aria-hidden="true" />
+    </a>
+  );
+}
 const root = location.origin;
 const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
@@ -1079,6 +1093,7 @@ function App({ user }) {
           </b>
           <span>Personal workspace</span>
           <span className="grow" />
+          <DesktopDownload />
           <button
             className="account"
             aria-label={user ? "Account" : "Log in / Register"}
@@ -1408,6 +1423,7 @@ function App({ user }) {
         </button>
         <span className="grow" />
         <small className="sync">{shared ? sync : "Local session"}</small>
+        <DesktopDownload />
         <button
           aria-label="Tools"
           title="Advanced tools"
