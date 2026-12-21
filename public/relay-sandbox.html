@@ -65,9 +65,9 @@
         queue = Promise.resolve();
       function network(kind, input, variables) {
         const id = ++sequence;
-        if (id > 3)
+        if (id > 10)
           return Promise.reject(
-            Error("Limit three additional requests per script."),
+            Error("Limit 10 additional requests per script."),
           );
         const next = queue.then(
           () =>
@@ -110,6 +110,8 @@
               data,
               iteration,
               _,
+              setTimeout,
+              clearTimeout,
             ) {
               SCRIPT_GOES_HERE;
             })(
@@ -128,6 +130,8 @@
               legacy.data,
               legacy.iteration,
               legacy._,
+              runtime.timers?.setTimeout ?? setTimeout,
+              runtime.timers?.clearTimeout ?? clearTimeout,
             );
           } catch (e) {
             if (e !== runtime.stop) throw e;
@@ -166,7 +170,7 @@
       };
       worker.onmessage = ({ data }) => {
         if (data?.type !== "request") return finish(data);
-        if (waiting || ++issued > 3 || data.id !== issued)
+        if (waiting || ++issued > 10 || data.id !== issued)
           return finish({ error: "Invalid script request sequence." });
         waiting = data.id;
         clearTimeout(timer);

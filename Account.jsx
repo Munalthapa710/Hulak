@@ -58,6 +58,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
     reset = mode === "reset";
   function switchTo(next) {
     set(next);
+    if (next === "forgot" && !email.includes("@")) setEmail("");
     reveal(false);
     E("");
     inform("");
@@ -148,6 +149,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
             <span>{(user.name || user.email)[0].toUpperCase()}</span>
             <div>
               <strong>{user.name || user.email}</strong>
+              {user.username && <small>@{user.username}</small>}
               <small>{user.name ? user.email : "Relay account"}</small>
             </div>
           </div>
@@ -183,23 +185,34 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
         </>
       ) : (
         <>
-          <div className="accessBrand">
+          <div className="accessBrand" aria-label="Relay">
             <i>
               <Zap fill="currentColor" />
             </i>
-            Relay
           </div>
-          <h2>
-            {register
-              ? "Create your Relay account"
-              : forgot
-                ? "Reset your password"
-                : reset
-                  ? "Create a new password"
-                  : inviting
-                    ? "Join your Relay team"
-                    : "Sign in to Relay"}
-          </h2>
+          <div className="accessHeading">
+            <h2>
+              {register
+                ? "Create your Relay account"
+                : forgot
+                  ? "Reset your password"
+                  : reset
+                    ? "Create a new password"
+                    : inviting
+                      ? "Join your Relay team"
+                      : "Sign in to Relay"}
+            </h2>
+            {!forgot && !reset && !inviting && (
+              <button
+                className="accessLink"
+                aria-label={register ? "Sign in" : "Register"}
+                disabled={busy}
+                onClick={() => switchTo(register ? "login" : "register")}
+              >
+                {register ? "Sign in" : "Create account"}
+              </button>
+            )}
+          </div>
           {inviting && (
             <p>Use the email address that received your invitation.</p>
           )}
@@ -214,33 +227,51 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
           )}
           {!(forgot && notice) && (
             <form key={mode} onSubmit={submit}>
-              {register && (
+              {!reset && (
                 <label>
-                  Full name{" "}
+                  {register || forgot ? "Email" : "Email or username"}
                   <input
                     className="outline"
-                    autoComplete="name"
-                    name="name"
-                    maxLength={64}
-                    placeholder="Optional"
+                    type={register || forgot ? "email" : "text"}
+                    required
+                    name="email"
+                    autoFocus
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    autoComplete={register || forgot ? "email" : "username"}
                   />
                 </label>
               )}
-              {!reset && (
-                <label>
-                  Email
-                  <input
-                    className="outline"
-                    type="email"
-                    required
-                    name="email"
-                    autoFocus={!register}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                  />
-                </label>
+              {register && (
+                <>
+                  <label>
+                    Full name
+                    <input
+                      className="outline"
+                      autoComplete="name"
+                      name="name"
+                      maxLength={64}
+                      placeholder="Optional"
+                    />
+                  </label>
+                  <label>
+                    Username
+                    <input
+                      className="outline"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      name="username"
+                      minLength={3}
+                      maxLength={32}
+                      pattern="[a-zA-Z0-9_][a-zA-Z0-9_.\x2d]{2,31}"
+                      title="Use 3 to 32 letters, numbers, underscores, dots or hyphens. Start with a letter, number or underscore."
+                      placeholder="Optional"
+                    />
+                  </label>
+                </>
               )}
               {!forgot && (
                 <>
@@ -258,9 +289,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
                         minLength={10}
                         maxLength={256}
                         placeholder={
-                          register || reset
-                            ? "At least 10 characters"
-                            : "Enter your password"
+                          register || reset ? "At least 10 characters" : ""
                         }
                         autoComplete={
                           register || reset
@@ -344,14 +373,16 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
             {googleSSO
               ? user
                 ? "Link Google account"
-                : "Sign in with Google"
+                : register
+                  ? "Sign up with Google"
+                  : "Sign in with Google"
               : user
                 ? "Link single sign-on"
                 : "Continue with SSO"}
           </button>
         ))}
       {error && <p role="alert">{error}</p>}
-      {!user && (
+      {!user && (forgot || reset || inviting) && (
         <div className="accessSwitch">
           {mode === "login"
             ? "New to Relay?"

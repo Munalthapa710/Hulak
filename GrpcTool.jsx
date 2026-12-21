@@ -11,6 +11,8 @@ export function GrpcTool({ agent }) {
   const [format, F] = useState("proto"),
     [payload, P] = useState({ proto: "", json: "{}", schema: "{}" });
   const [methods, setMethods] = useState([]),
+    [services, setServices] = useState([]),
+    [service, setService] = useState(""),
     [selected, select] = useState(0),
     [streaming, setStreaming] = useState(false),
     [messages, setMessages] = useState([]),
@@ -34,19 +36,37 @@ export function GrpcTool({ agent }) {
     }
   }
   async function load(e) {
-    const f = e.target.files[0];
+    const files = Array.from(e.target.files);
     e.target.value = "";
-    if (!f) return;
+    if (!files.length) return;
     setLoading(true);
     E("");
     R(null);
     setMessages([]);
     setMethods([]);
+    setServices([]);
+    setService("");
     select(0);
     try {
-      if (f.size > 65536) throw Error("The proto file exceeds 64 KB.");
-      const { parseSchema } = await import("./grpc-schema.js");
-      setMethods(parseSchema(await f.text()));
+      if (
+        files.length > 32 ||
+        files.some((f) => f.size > 65536) ||
+        files.reduce((n, f) => n + f.size, 0) > 524288
+      )
+        throw Error(
+          "Choose up to 32 proto files, 64 KB each and 512 KB combined.",
+        );
+      const { parseSchemaFiles } = await import("./grpc-schema.js");
+      setMethods(
+        parseSchemaFiles(
+          await Promise.all(
+            files.map(async (file) => ({
+              name: file.name,
+              source: await file.text(),
+            })),
+          ),
+        ),
+      );
       F("schema");
       setEndpoint("");
     } catch (err) {
@@ -60,6 +80,53 @@ export function GrpcTool({ agent }) {
     [error, E] = useState(""),
     [result, R] = useState(null);
   const current = useRef(null);
+  async function reflect(form, symbol) {
+    if (current.current || !form.reportValidity()) return;
+    const controller = new AbortController();
+    current.current = controller;
+    const timer = setTimeout(() => controller.abort(), 30000);
+    E("");
+    setLoading(true);
+    setMethods([]);
+    setMessages([]);
+    R(null);
+    F("proto");
+    select(0);
+    if (!symbol) {
+      setServices([]);
+      setService("");
+    }
+    try {
+      const metadata = new FormData(form).get("metadata");
+      const { reflectService } = await import("./grpc-reflection.js");
+      const data = await reflectService(
+        { agent, endpoint, symbol, metadata },
+        controller.signal,
+      );
+      if (current.current !== controller) return;
+      if (symbol) {
+        setService(symbol);
+        setMethods(data);
+        F("schema");
+        P((prev) => ({ ...prev, schema: "{}" }));
+      } else {
+        setServices(data);
+      }
+    } catch (err) {
+      if (current.current === controller)
+        E(
+          controller.signal.aborted
+            ? "Reflection cancelled or timed out."
+            : err.message,
+        );
+    } finally {
+      clearTimeout(timer);
+      if (current.current === controller) {
+        current.current = null;
+        setLoading(false);
+      }
+    }
+  }
   useEffect(
     () => () => {
       current.current?.abort();
@@ -145,7 +212,7 @@ export function GrpcTool({ agent }) {
       <label>
         Transport
         <select
-          disabled={busy}
+          disabled={busy || loading}
           value={native ? "native" : "web"}
           onChange={(e) => {
             setNative(e.target.value === "native");
@@ -171,19 +238,36 @@ export function GrpcTool({ agent }) {
         <input
           type="file"
           accept=".proto"
+          multiple
           disabled={busy || loading}
           onChange={load}
         />
-        <small>One proto3 file, up to 64 KB. No imports or maps.</small>
+        <small>
+          Select the service and any imported .proto files together. Maps and
+          common Google types are supported. Up to 32 files, 64 KB each and 512
+          KB total.
+        </small>
       </label>
       <label>
-        {codec ? "Server base URL" : "Method URL"}
+        {codec
+          ? "Server base URL"
+          : native
+            ? "Method URL or server base URL"
+            : "Method URL"}
         <input
           className="outline"
           required
           disabled={busy || loading}
           value={endpoint}
-          onChange={(e) => setEndpoint(e.target.value)}
+          onChange={(e) => {
+            setEndpoint(e.target.value);
+            setServices([]);
+            if (service) {
+              setService("");
+              setMethods([]);
+              F("proto");
+            }
+          }}
           type="url"
           name="endpoint"
           placeholder={
@@ -193,6 +277,50 @@ export function GrpcTool({ agent }) {
           }
         />
       </label>
+      {native && (
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          <button
+            className="outline"
+            type="button"
+            disabled={!agent || busy || loading || !endpoint}
+            onClick={(e) => reflect(e.currentTarget.form)}
+          >
+            Use server reflection
+          </button>
+          {services.length > 0 && (
+            <label>
+              Service
+              <select
+                value={service}
+                disabled={busy || loading}
+                onChange={(e) => reflect(e.currentTarget.form, e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a service
+                </option>
+                {services.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {loading && current.current && (
+            <button
+              className="outline"
+              type="button"
+              onClick={() => current.current?.abort()}
+            >
+              Cancel reflection
+            </button>
+          )}
+          <small>
+            Use a base URL such as https://api.example.com for reflection. Sends
+            session metadata to this server.
+          </small>
+        </div>
+      )}
       <div className="row" style={{ flexWrap: "wrap" }}>
         <label>
           Message format

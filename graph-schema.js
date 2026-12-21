@@ -57,3 +57,77 @@ export function verifyGraph(schema, text) {
     throw Error("Include an operation.");
   return print(doc);
 }
+// graphql-transport-ws, one explicit user-started subscription per connection.
+export function subscribeGraph(
+  url,
+  query,
+  variables,
+  params,
+  event,
+  onStatus,
+  Socket = WebSocket,
+) {
+  const target = new URL(url);
+  if (
+    !["wss:", "ws:"].includes(target.protocol) ||
+    target.username ||
+    target.password ||
+    target.hash ||
+    (target.protocol === "ws:" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname))
+  )
+    throw Error("Enter a wss:// endpoint or use ws:// on localhost.");
+  const defs = parse(query, { maxTokens: 8000 }).definitions.filter(
+    (d) => d.kind === "OperationDefinition",
+  );
+  if (defs.length !== 1 || defs[0].operation !== "subscription")
+    throw Error("Enter one subscription operation.");
+  for (const input of [variables, params])
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw Error("Variables and connection parameters must be JSON objects.");
+  const socket = new Socket(target.href, "graphql-transport-ws");
+  const id = crypto.randomUUID();
+  let ready = false,
+    done = false;
+  const send = (msg) => socket.send(JSON.stringify(msg));
+  const timer = setTimeout(() => stop("Connection timed out"), 12000);
+  function stop(status = "Disconnected") {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    if (socket.readyState === 1 && ready) send({ id, type: "complete" });
+    socket.close();
+    onStatus(status, false);
+  }
+  socket.onopen = () => {
+    if (!done) send({ type: "connection_init", payload: params });
+  };
+  socket.onclose = () => stop("Disconnected");
+  socket.onerror = () => stop("WebSocket connection failed");
+  socket.onmessage = (e) => {
+    if (done) return;
+    try {
+      if (typeof e.data !== "string" || e.data.length > 200000)
+        return stop("Event exceeds 200 KB");
+      const msg = JSON.parse(e.data);
+      if (msg.type === "ping")
+        return send({ type: "pong", payload: msg.payload });
+      if (msg.type === "connection_ack" && !ready) {
+        clearTimeout(timer);
+        ready = true;
+        send({ id, type: "subscribe", payload: { query, variables } });
+        onStatus("Subscribed", true);
+        return;
+      }
+      if (msg.id !== id || !ready) return;
+      if (msg.type === "next" || msg.type === "error") event(msg.payload);
+      if (msg.type === "error" || msg.type === "complete") {
+        ready = false;
+        stop(msg.type === "complete" ? "Complete" : "Subscription error");
+      }
+    } catch {
+      stop("Invalid subscription message");
+    }
+  };
+  return () => stop();
+}

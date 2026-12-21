@@ -2,17 +2,39 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http2";
 import { startAgent } from "./public/relay-agent.mjs";
-import { sendGrpc } from "./grpc-web.js";
+import { sendGrpc, frame } from "./grpc-web.js";
+import { reflectService } from "./grpc-reflection.js";
+import pb from "protobufjs";
+import descriptor from "protobufjs/ext/descriptor.js";
 import { parseSchema } from "./grpc-schema.js";
 
 const schema =
   'syntax="proto3"; package demo; message Msg{string name=1;} service Echo{rpc Unary(Msg) returns(Msg);rpc Watch(Msg) returns(stream Msg);rpc Upload(stream Msg) returns(Msg);rpc Chat(stream Msg) returns(stream Msg);}';
-async function fixture(t) {
+async function fixture(t, reflection) {
   const server = createServer();
   const requests = [];
   server.on("stream", (rpc, h) => {
     rpc.on("error", () => {});
     requests.push(h);
+    if (reflection && h[":path"].startsWith("/grpc.reflection.")) {
+      const chunks = [];
+      rpc.on("data", (chunk) => chunks.push(chunk));
+      rpc.on("end", () => {
+        const answer = reflection(
+          h[":path"],
+          Buffer.concat(chunks).subarray(5),
+        );
+        rpc.respond(
+          { ":status": 200, "content-type": "application/grpc" },
+          { waitForTrailers: true },
+        );
+        rpc.on("wantTrailers", () =>
+          rpc.sendTrailers({ "grpc-status": answer ? "0" : "12" }),
+        );
+        rpc.end(answer ? frame(answer) : undefined);
+      });
+      return;
+    }
     if (h[":path"].endsWith("/Wait")) return;
     if (h[":path"].endsWith("/Error")) {
       rpc.respond({
@@ -62,6 +84,73 @@ async function fixture(t) {
   );
   return { base, agent, requests };
 }
+test("native reflection uses v1alpha fallback, resolves service descriptors, maps and streaming methods", async (t) => {
+  const root = pb
+    .parse(
+      schema.replace(
+        "string name=1;",
+        "string name=1; map<string, int32> counts=2;",
+      ),
+    )
+    .root.resolveAll();
+  const encoded = descriptor.FileDescriptorProto.encode(
+    root.toDescriptor("proto3").file[0],
+  ).finish();
+  const { base, agent, requests } = await fixture(t, (path, message) => {
+    if (path.includes("v1.")) return null;
+    const r = pb.Reader.create(message),
+      tag = r.uint32(),
+      value = r.string();
+    const w = pb.Writer.create();
+    if (tag === 58 && value === "")
+      return w
+        .uint32(50)
+        .fork()
+        .uint32(10)
+        .fork()
+        .uint32(10)
+        .string("demo.Echo")
+        .ldelim()
+        .ldelim()
+        .finish();
+    if (tag === 34 && value === "demo.Echo")
+      return w.uint32(34).fork().uint32(10).bytes(encoded).ldelim().finish();
+    return w
+      .uint32(58)
+      .fork()
+      .uint32(8)
+      .int32(5)
+      .uint32(18)
+      .string("Missing symbol")
+      .ldelim()
+      .finish();
+  });
+  const options = { agent, endpoint: base, metadata: "x-test: hello" };
+  assert.deepEqual(await reflectService(options), ["demo.Echo"]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1]["x-test"], "hello");
+  const methods = await reflectService({ ...options, symbol: "demo.Echo" });
+  assert.equal(methods.length, 4);
+  assert.equal(methods[3].clientStreaming, true);
+  assert.equal(methods[3].streaming, true);
+  const value = { name: "Ada", counts: { items: 3 } };
+  const output = await sendGrpc({
+    native: true,
+    endpoint: base + methods[0].path,
+    codec: methods[0],
+    agent,
+    payload: JSON.stringify(value),
+  });
+  assert.deepEqual(JSON.parse(output.body), value);
+  await assert.rejects(
+    reflectService({ ...options, symbol: "demo.Unknown" }),
+    /Missing symbol/,
+  );
+  await assert.rejects(
+    reflectService({ ...options, endpoint: base + "?test=1" }),
+    /base URL/,
+  );
+});
 test(
   "Native HTTP/2 agent sends unary, server streaming, metadata and gRPC errors",
   { timeout: 12000 },

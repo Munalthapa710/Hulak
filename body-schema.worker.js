@@ -1,7 +1,8 @@
 import { Validator } from "@cfworker/json-schema";
 import { stripComments } from "./body.js";
+import { expand } from "./variables.js";
 
-self.onmessage = ({ data: { schema, body } }) => {
+self.onmessage = ({ data: { schema, body, values } }) => {
   try {
     const spec = JSON.parse(schema);
     if (
@@ -12,10 +13,13 @@ self.onmessage = ({ data: { schema, body } }) => {
     const validator = new Validator(spec, "7", true);
     let value;
     try {
-      value = JSON.parse(stripComments(body));
+      const template = stripComments(body);
+      value = JSON.parse(values ? expand(template, values) : template);
     } catch {
       self.postMessage(
-        "Enter JSON before validation. Unquoted variables resolve only on send.",
+        values
+          ? "Check the JSON and variables. Use active, non-private variables or sample data. Scripts do not run during validation."
+          : "Enter valid JSON or enable Resolve variables.",
       );
       return;
     }

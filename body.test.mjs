@@ -164,7 +164,7 @@ test("JSON, raw text, explicit content type and bodyless methods", () => {
 test("urlencoded fields preserve duplicates, escaping and Unicode", () => {
   const h = new Headers();
   const body = prepareBody(req("urlencoded", JSON.stringify(data)), h, expand);
-  assert.equal(body.toString(), "tag=Maya+%26+Ali&tag=%E4%BA%8C");
+  assert.equal(body.toString(), "tag=Maya%20%26%20Ali&tag=%E4%BA%8C");
   assert.match(h.get("content-type"), /^application\/x-www-form-urlencoded/);
   assert.throws(() => fieldRows("[1]"));
 });

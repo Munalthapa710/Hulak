@@ -1,14 +1,49 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
+import { expand } from "./variables.js";
 import {
   readGraph,
   selectable,
   operation,
   verifyGraph,
+  subscribeGraph,
 } from "./graph-schema.js";
 import { make } from "./core.js";
 const demo =
   "type Query { user(id: ID!): User, users: [User!]! }\ntype User { id: ID!, name: String!, email: String }";
-export default function GraphStudio({ r, view, add, result }) {
+export default function GraphStudio({ r, view, add, result, values = {} }) {
+  const stop = useRef(null);
+  const [events, setEvents] = useState([]),
+    [params, paramsSet] = useState("{}"),
+    [connected, setConnected] = useState(false);
+  useEffect(() => () => stop.current?.(), []);
+  function subscribe() {
+    clear();
+    setEvents([]);
+    try {
+      const endpoint = expand(url, values).replace(/^http(s?):/, "ws$1:");
+      const formatted = verifyGraph(schema, query);
+      stop.current = subscribeGraph(
+        endpoint,
+        formatted,
+        JSON.parse(expand(vars, values)),
+        JSON.parse(expand(params, values)),
+        (payload) =>
+          setEvents((prev) =>
+            [JSON.stringify(payload, null, 2), ...prev].slice(0, 30),
+          ),
+        (status, live) => {
+          M(status);
+          setConnected(live);
+        },
+      );
+      setConnected(true);
+      M("Connecting…");
+    } catch {
+      E(
+        "Check the subscription document, WebSocket endpoint, variables and connection parameters.",
+      );
+    }
+  }
   const [text, S] = useState(demo),
     [kind, K] = useState("query"),
     [name, N] = useState(""),
@@ -28,6 +63,7 @@ export default function GraphStudio({ r, view, add, result }) {
   const roots = {
     query: schema?.getQueryType(),
     mutation: schema?.getMutationType(),
+    subscription: schema?.getSubscriptionType(),
   };
   const fields = Object.values(roots[kind]?.getFields() || {});
   const field = fields.find((f) => f.name === name) || fields[0],
@@ -136,6 +172,7 @@ export default function GraphStudio({ r, view, add, result }) {
               Operation
               <select
                 value={kind}
+                disabled={connected}
                 onChange={(e) => {
                   K(e.target.value);
                   N("");
@@ -146,6 +183,9 @@ export default function GraphStudio({ r, view, add, result }) {
                 <option value="query">Query</option>
                 <option value="mutation" disabled={!roots.mutation}>
                   Mutation
+                </option>
+                <option value="subscription" disabled={!roots.subscription}>
+                  Subscription
                 </option>
               </select>
             </label>
@@ -237,16 +277,51 @@ export default function GraphStudio({ r, view, add, result }) {
         <button disabled={!schema || !query} onClick={() => validate(false)}>
           Validate operation
         </button>
-        {!view && (
+        {kind === "subscription" ? (
           <button
             className="primary"
-            disabled={!schema || !query}
-            onClick={() => validate(true)}
+            disabled={!connected && (!schema || !query || !url)}
+            onClick={() => (connected ? stop.current?.() : subscribe())}
           >
-            Create POST request
+            {connected ? "Unsubscribe" : "Subscribe"}
           </button>
+        ) : (
+          !view && (
+            <button
+              className="primary"
+              disabled={!schema || !query}
+              onClick={() => validate(true)}
+            >
+              Create POST request
+            </button>
+          )
         )}
       </div>
+      {kind === "subscription" && (
+        <>
+          <label>
+            Connection parameters (JSON)
+            <textarea
+              value={params}
+              disabled={connected}
+              onChange={(e) => paramsSet(e.target.value)}
+            />
+          </label>
+          <small>
+            Uses graphql-transport-ws. HTTPS becomes WSS. Verify the destination
+            before using private variables. The newest 30 events stay here until
+            closed.
+          </small>
+          {events.map((text, i) => (
+            <pre
+              key={i}
+              style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+            >
+              {text}
+            </pre>
+          ))}
+        </>
+      )}
       {msg && <p role="status">{msg}</p>}
       {error && <p role="alert">{error}</p>}
     </div>

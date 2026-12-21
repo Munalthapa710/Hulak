@@ -22,6 +22,53 @@
   background: white;
   font-weight: 600;
 }
+/* Preserve the OS picker on mobile and in browsers without custom selects. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    main .bodyModes select[aria-label="Body type"],
+    main .bodyModes select[aria-label="Body type"]::picker(select) {
+      appearance: base-select;
+    }
+    main .bodyModes select[aria-label="Body type"] {
+      gap: 13px;
+      align-items: center;
+      cursor: pointer;
+    }
+    main .bodyModes select[aria-label="Body type"]::picker-icon {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border: solid currentColor;
+      border-width: 0 1px 1px 0;
+      transform: translateY(-2px) rotate(45deg);
+    }
+    main .bodyModes select[aria-label="Body type"]::picker(select) {
+      width: min(210px, 92vw);
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 6px;
+      margin-top: 4px;
+      box-shadow: 0 9px 26px #0005;
+    }
+    main .bodyModes select[aria-label="Body type"] option {
+      display: block;
+      min-height: 24px;
+      padding: 4px 12px;
+      color: var(--ink);
+      background: transparent;
+      border-radius: 4px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    main .bodyModes select[aria-label="Body type"] option::checkmark {
+      display: none;
+    }
+    main .bodyModes select[aria-label="Body type"] option:is(:hover, :focus) {
+      background: var(--raised);
+    }
+  }
+}
 .request-fields {
   border-radius: 8px;
   border: 1px solid var(--line);

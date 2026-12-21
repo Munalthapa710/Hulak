@@ -61,11 +61,13 @@ export function Options({
       <strong>Local response examples</strong>
       <p>
         Replay a response to run the current checks without contacting the API.
-        Examples stay in this session.
+        Choose History to keep eligible examples on this device.
       </p>
       <button
         className="outline"
-        disabled={!result || !!result.error || result.mock}
+        disabled={
+          !result || !!result.error || result.mock || result.downloadOnly
+        }
         onClick={saveExample}
       >
         Save current response

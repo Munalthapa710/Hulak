@@ -18,8 +18,18 @@
   margin-right: auto;
 }
 .relay-script textarea {
-  height: 120px;
+  height: clamp(140px, 23vh, 300px);
   font-size: 13px;
+  font-family: ui-monospace, Consolas, monospace;
+  line-height: 1.6;
+  tab-size: 2;
+}
+.relay-script select {
+  max-width: 135px;
+}
+.relay-script summary {
+  cursor: pointer;
+  font-weight: 600;
 }
 .relay-flow fieldset {
   border: 1px solid var(--line);

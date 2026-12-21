@@ -2,6 +2,8 @@ import { chromium } from "playwright-core";
 import { checkBodyParity } from "./body-parity.browser.mjs";
 import { checkCollectionParity } from "./collection-parity.browser.mjs";
 import { checkResponseParity } from "./response-parity.browser.mjs";
+import { checkHistoryParity } from "./history-parity.browser.mjs";
+import { checkAuthorization } from "./authorization.browser.mjs";
 import { isolatedApi } from "./fixtures/isolated-api.mjs";
 import { readFile } from "node:fs/promises";
 import { make } from "./core.js";
@@ -75,6 +77,13 @@ const browser = await chromium.launch(
     : { channel: "chrome" },
 );
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+async function requestAction(page, name) {
+  await click(page, "Request actions");
+  await page
+    .locator(".editorMenu:popover-open")
+    .getByRole("button", { name, exact: true })
+    .click();
+}
 async function respondToPopup(page, action = "Confirm", value) {
   const popup = page.locator("dialog.relayConfirm");
   await popup.waitFor();
@@ -169,6 +178,7 @@ async function checkAccountFlow(page, base) {
   await click(page, "Sign up");
   await page.getByText("Create your Relay account", { exact: true }).waitFor();
   await page.getByLabel("Full name").fill("Test Account");
+  await page.getByLabel("Username", { exact: true }).fill("demo.test-reader");
   const email = "browser-recovery@example.org";
   await page.getByLabel("Email", { exact: true }).fill(email);
   const password = page.getByLabel("Password", { exact: true });
@@ -183,13 +193,14 @@ async function checkAccountFlow(page, base) {
   await page.getByLabel("Account", { exact: true }).waitFor();
   await click(page, "Account");
   await page.getByText("Test Account", { exact: true }).waitFor();
+  await page.getByText("@demo.test-reader", { exact: true }).waitFor();
   await click(page, "Log out");
   await click(page, "Log in / Register");
   await page.getByText("Sign in to Relay", { exact: true }).waitFor();
   if (process.env.RELAY_UI_CHECK)
     await page.screenshot({ path: "relay-login-check.png" });
   await page.setViewportSize({ width: 390, height: 790 });
-  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Email or username", { exact: true }).fill(email);
   await click(page, "Forgot password?");
   await click(page, "Send reset link");
   await page.locator(".accessNotice").waitFor();
@@ -212,7 +223,9 @@ async function checkAccountFlow(page, base) {
   await click(page, "Update password");
   await page.getByText(/Password updated/).waitFor();
   assert.equal(new URL(page.url()).hash, "");
-  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page
+    .getByLabel("Email or username", { exact: true })
+    .fill("demo.test-reader");
   await password.fill("new-example-password");
   await click(page, "Log in");
   await page.getByLabel("Account", { exact: true }).waitFor();
@@ -360,6 +373,22 @@ async function checkVariableWorkflows() {
   await rawBody.pressSequentially("m");
   await rawBody.press("Tab");
   assert.equal(await rawBody.inputValue(), '{"n":"{{limit}}"}');
+  await rawBody.fill('{"n":{{limit}}}');
+  await click(variablesPage, "Schema");
+  await variablesPage
+    .getByLabel("JSON Schema", { exact: true })
+    .fill('{"type":"object","properties":{"n":{"type":"integer"}}}');
+  await click(variablesPage, "Validate body");
+  await variablesPage.getByText("Body matches schema.").waitFor();
+  await rawBody.fill('{"n":"{{TOKEN}}"}');
+  await click(variablesPage, "Validate body");
+  await variablesPage.getByText(/non-private variables/).waitFor();
+  assert.ok(
+    !(await variablesPage.locator(".bodySchema").innerText()).includes(
+      "relay-test-secret",
+    ),
+  );
+  await click(variablesPage, "Schema");
   await rawBody.fill("");
   await click(variablesPage, "Authorization");
   await variablesPage.getByLabel("Auth type").selectOption("bearer");
@@ -426,6 +455,7 @@ try {
     checkBodyParity,
     checkResponseParity,
     checkRequestDetails,
+    checkHistoryParity,
   ]) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 870 },
@@ -442,6 +472,7 @@ try {
       await page.close();
     }
   }
+  await checkAuthorization(browser, base);
   await checkVariableWorkflows();
   const sandboxPage = await browser.newPage();
   sandboxPage.setDefaultTimeout(10000);
@@ -486,7 +517,7 @@ try {
   await click(sandboxPage, "Save as example");
   await respondToPopup(sandboxPage, "Confirm", "Offline form");
   await click(sandboxPage, "Clear response");
-  await click(sandboxPage, "Request settings");
+  await requestAction(sandboxPage, "Request settings");
   await sandboxPage.getByText("Offline form").waitFor();
   await click(sandboxPage, "Replay");
   await sandboxPage
@@ -894,7 +925,7 @@ try {
     [
       "rgb(33, 33, 33)",
       "rgb(38, 38, 38)",
-      "rgb(57, 124, 229)",
+      "rgb(48, 104, 197)",
       "rgb(48, 48, 48)",
     ],
   );
@@ -1208,7 +1239,7 @@ try {
   await fieldURL.fill(originalURL);
   await sendScoped();
   assert.deepEqual(observations.pop(), ["inner", "Bearer dummy-only"]);
-  await click(scoped, "Run collection");
+  await requestAction(scoped, "Run collection");
   await click(scoped, "Run 2 requests");
   await scoped.getByText("PASS", { exact: true }).nth(1).waitFor();
   assert.deepEqual(observations.splice(0), [
@@ -1312,7 +1343,7 @@ try {
   await editor.getByLabel("Header value 1").fill("present");
   await editor.getByLabel("Header description 1").fill("Local only");
   await editor.getByLabel("Enable header 1").uncheck();
-  await click(editor, "Request settings");
+  await requestAction(editor, "Request settings");
   await editor.getByLabel("Use request-specific settings").check();
   await editor.getByLabel("Timeout").selectOption("5");
   await editor.getByLabel("Follow redirects").uncheck();
@@ -1323,7 +1354,7 @@ try {
     await editor.getByLabel("Active environment").inputValue(),
     "Staging",
   );
-  await click(editor, "Request settings");
+  await requestAction(editor, "Request settings");
   assert.equal(await editor.getByLabel("Timeout").inputValue(), "5");
   assert.equal(await editor.getByLabel("Follow redirects").isChecked(), false);
   await click(editor, "Close");
@@ -1351,7 +1382,7 @@ try {
     (await editor.locator(".editor").boundingBox()).height > before.height,
   );
   await click(editor, "Clear response");
-  await editor.getByText("Send a request to inspect the response.").waitFor();
+  await editor.getByText("Send + Get a successful response").waitFor();
   await editor.locator("article > .tabs").getByText("Headers").click();
   assert.equal(
     await editor.getByLabel("Header description 1").inputValue(),
@@ -1389,12 +1420,12 @@ try {
   );
   await editor.locator("article > .tabs").getByText("Headers").click();
   assert.equal(await editor.getByLabel("Enable header 1").isChecked(), false);
-  await editor.getByText("Send a request to inspect the response.").waitFor();
+  await editor.getByText("Send + Get a successful response").waitFor();
   console.log(
     "Restoring a historical request keeps the pre-edit header state without resending",
   );
   await editor.getByTitle("New request").click();
-  await click(editor, "Request settings");
+  await requestAction(editor, "Request settings");
   assert.equal(await editor.getByLabel("Timeout").inputValue(), "30");
   await click(editor, "Close");
   await editor.setViewportSize({ width: 390, height: 844 });
@@ -1621,7 +1652,7 @@ try {
   console.log(
     "Advanced tools, monitor, two-step flow and isolated script passed",
   );
-  await click(a, "Variables");
+  await requestAction(a, "Variables");
   await click(a, "Add variable");
   await a
     .getByRole("textbox", { name: "Variable name", exact: true })
@@ -1684,18 +1715,18 @@ try {
   await a.reload();
   await click(a, "Send");
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
-  await click(a, "Run collection");
+  await requestAction(a, "Run collection");
   await click(a, "Run 2 requests");
   await a.getByText("PASS", { exact: true }).nth(1).waitFor();
   await click(a, "Close");
-  await click(a, "cURL");
+  await requestAction(a, "cURL");
   assert.ok(
     (await a.getByLabel("cURL template").inputValue()).includes("{{baseurl}}"),
   );
   await click(a, "Close");
   await click(a, "Authorization");
   await a.locator(".auth-editor select").first().waitFor();
-  await click(a, "Tests");
+  await requestAction(a, "Tests");
   await a.getByLabel("Expected HTTP status").fill("200");
   await click(a, "Send");
   await click(a, "Save response as variable");
@@ -1704,12 +1735,14 @@ try {
   await click(a, "Save variable");
   await a.getByLabel("Request URL").fill("{{baseurl}}/api/demo?id={{firstId}}");
   await click(a, "Send");
+  await click(a, "Request actions");
   await a
     .locator(".references")
     .getByRole("button", { name: "firstId", exact: true })
     .waitFor();
+  await a.keyboard.press("Escape");
   await a.locator(".badge").filter({ hasText: /^200/ }).waitFor();
-  await click(a, "Request settings");
+  await requestAction(a, "Request settings");
   await click(a, "Save current response");
   await respondToPopup(a, "Confirm", "Demo example");
   await click(a, "Replay");
@@ -1794,7 +1827,7 @@ try {
     await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
   await click(a, "Close");
-  await click(a, "Variables");
+  await requestAction(a, "Variables");
   await click(a, "Add variable");
   await a
     .getByRole("textbox", { name: "Variable name", exact: true })
@@ -1818,7 +1851,7 @@ try {
     Date.now() - start,
     "ms",
   );
-  await click(b, "Variables");
+  await requestAction(b, "Variables");
   assert.equal(
     await b.getByLabel("Variable value", { exact: true }).inputValue(),
     base,
@@ -1883,7 +1916,9 @@ try {
   await click(a, "Account");
   await click(a, "Log out");
   await click(a, "Log in / Register");
-  await a.getByLabel("Email", { exact: true }).fill("owner@example.org");
+  await a
+    .getByLabel("Email or username", { exact: true })
+    .fill("owner@example.org");
   await a.getByLabel("Password", { exact: true }).fill("temporary-example-4");
   await a.locator("form").getByRole("button", { name: "Log in" }).click();
   await click(a, "Account");

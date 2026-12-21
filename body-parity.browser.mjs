@@ -6,6 +6,27 @@ export async function checkBodyParity(page, base) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("New request");
+  const tabs = page.locator("article > .tabs");
+  assert.deepEqual(
+    (await tabs.getByRole("button").allTextContents()).map((v) => v.trim()),
+    ["Docs", "Params", "Authorization", "Headers", "Body", "Scripts", "Settings", "Cookies"],
+  );
+  await page.getByLabel("Request URL").fill(base + "/api/demo");
+  await click("Send + Visualize response");
+  await page.locator(".responsePreview").waitFor();
+  await click("Clear response");
+  await click("Send + Write tests");
+  await page.getByLabel("Expected HTTP status").waitFor();
+  await click("Clear response");
+  await click("Send + Get a successful response");
+  await page.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await click("Clear response");
+  await click("Save options");
+  await page.getByRole("button", { name: "Save current tab" }).waitFor();
+  await page.keyboard.press("Escape");
+  await click("Request actions");
+  await click("Notes");
+  await page.getByText("Shared request notes").waitFor();
   await page
     .locator("article > .tabs")
     .getByRole("button", { name: "Body", exact: true })
@@ -40,6 +61,7 @@ export async function checkBodyParity(page, base) {
   assert.equal(await body.inputValue(), updated);
   await click("Close body search");
   assert.equal(await page.locator(".jsonMirror").textContent(), updated);
+  await click("Body editor options");
   await page.getByLabel("Body indentation").selectOption("    ");
   await click("Beautify");
   assert.equal(
@@ -62,6 +84,13 @@ export async function checkBodyParity(page, base) {
   await body.press("Shift+Tab");
   assert.equal(await body.inputValue(), "example");
   await page.setViewportSize({ width: 390, height: 844 });
+  const buttons = await tabs.locator(":scope > button").evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      return rect.width + 1 >= item.scrollWidth && rect.right <= innerWidth;
+    }),
+  );
+  assert.ok(buttons.every(Boolean), "Mobile tab labels fit without overlap");
   await body.press("Control+h");
   await replace.waitFor();
   assert.ok(

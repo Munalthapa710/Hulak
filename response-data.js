@@ -10,7 +10,13 @@ const extensions = new Map([
   ["application/zip", "zip"],
 ]);
 
-export async function readResponse(response, usesVault, redact) {
+export async function readResponse(
+  response,
+  usesVault,
+  redact,
+  download = false,
+) {
+  const large = download && !usesVault;
   const chunks = [];
   let size = 0;
   if (response.body) {
@@ -20,8 +26,9 @@ export async function readResponse(response, usesVault, redact) {
         const { done, value } = await reader.read();
         if (done) break;
         size += value.byteLength;
-        if (size > 2000000) {
+        if (size > (large ? 25000000 : 2000000)) {
           await reader.cancel();
+          if (large) throw Error("Response exceeds the 25 MB download limit.");
           throw Error("Response exceeds the 2 MB preview limit.");
         }
         chunks.push(value);
@@ -35,6 +42,15 @@ export async function readResponse(response, usesVault, redact) {
     .trim()
     .toLowerCase();
   const bytes = new Blob(chunks, { type: "application/octet-stream" });
+  if (size > 2000000)
+    return {
+      file: bytes,
+      size,
+      mime: type,
+      downloadOnly: true,
+      filename: "response." + (extensions.get(type) || "bin"),
+      raw: "Response saved to file. Preview and response scripts are limited to 2 MB.",
+    };
   const raw = redact(await bytes.text());
   // Vault responses must never retain unredacted bytes, even for downloads.
   if (usesVault)

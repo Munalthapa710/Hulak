@@ -5,6 +5,10 @@ const reference = /^{{\s*(?:vault:)?[-\w.]+\s*}}$/;
 const fields = {
   bearer: ["token"],
   basic: ["username", "password"],
+  digest: ["username", "password"],
+  ntlm: ["username", "password", "domain", "workstation"],
+  awsv4: ["accessKey", "secretKey", "sessionToken"],
+  oauth2: ["accessToken"],
   apiKey: ["value"],
   custom: ["value"],
 };
@@ -14,6 +18,10 @@ export function portableAuth(auth) {
   if (!Object.hasOwn(fields, auth.type))
     throw Error("Unsupported authorization type.");
   const out = { type: auth.type };
+  if (auth.type === "awsv4") {
+    out.service = auth.service || "";
+    out.region = auth.region || "";
+  }
   if (auth.type === "apiKey") {
     out.name = auth.name || "";
     out.location = auth.location === "query" ? "query" : "header";
@@ -21,7 +29,7 @@ export function portableAuth(auth) {
   for (const key of fields[auth.type]) {
     const value = auth[key] || "";
     if (reference.test(value)) out[key] = value;
-    else if (value || auth.required?.includes(key))
+    else if (value || auth.type === "oauth2" || auth.required?.includes(key))
       (out.required ??= []).push(key);
   }
   return out;
@@ -35,9 +43,45 @@ export function readAuth(auth) {
       return { type: "none" };
     case "bearer":
       return portableAuth({ type: "bearer", token: value("token") });
+    case "oauth2": {
+      if (
+        !Array.isArray(auth.oauth2) ||
+        (value("addTokenTo") && value("addTokenTo") !== "header") ||
+        (value("headerPrefix") && !/^Bearer$/i.test(value("headerPrefix")))
+      )
+        throw Error(
+          "Unsupported Postman OAuth 2.0 settings. Choose a Bearer header.",
+        );
+      return portableAuth({
+        type: "oauth2",
+        accessToken: value("accessToken"),
+      });
+    }
+    case "awsv4":
+      if (value("addAuthDataToQuery") === "true")
+        throw Error(
+          "Unsupported Postman AWS query signing. Choose request headers.",
+        );
+      return portableAuth({
+        type: "awsv4",
+        accessKey: value("accessKey"),
+        secretKey: value("secretKey"),
+        sessionToken: value("sessionToken"),
+        region: value("region"),
+        service: value("service"),
+      });
+    case "ntlm":
+      return portableAuth({
+        type: "ntlm",
+        username: value("username"),
+        password: value("password"),
+        domain: value("domain"),
+        workstation: value("workstation"),
+      });
+    case "digest":
     case "basic":
       return portableAuth({
-        type: "basic",
+        type: auth.type,
         username: value("username"),
         password: value("password"),
       });
@@ -71,6 +115,14 @@ function writeAuth(auth) {
     type === "apikey"
       ? { key: a.name, value: a.value, in: a.location }
       : Object.fromEntries(fields[a.type].map((k) => [k, a[k]]));
+  if (a.type === "awsv4") {
+    values.region = a.region;
+    values.service = a.service;
+  }
+  if (a.type === "oauth2") {
+    values.addTokenTo = "header";
+    values.headerPrefix = "Bearer";
+  }
   return {
     type,
     [type]: Object.entries(values).map(([key, value]) => ({

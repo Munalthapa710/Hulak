@@ -131,7 +131,7 @@ export function prepareBody(r, headers, expand, files = {}) {
     // Fetch generates a per-request multipart boundary and matching header.
     if (multipart) headers.delete("Content-Type");
     else setType("application/x-www-form-urlencoded;charset=UTF-8");
-    return result;
+    return multipart ? result : result.toString().replaceAll("+", "%20");
   }
   const raw = expand(
     mode === "json" ? stripComments(r.body || "") : r.body || "",

@@ -43,6 +43,24 @@ export function InlineSettings({
       </label>
       <label>
         <span>
+          Disable cookie jar
+          <small>
+            Skip capture and sending for this request in the Desktop Agent.
+          </small>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Disable cookie jar"
+          disabled={readOnly}
+          checked={!!options.disableCookies}
+          onChange={(e) =>
+            change({ ...options, disableCookies: e.target.checked })
+          }
+        />
+      </label>
+      <label>
+        <span>
           Request timeout
           <small>Cancel the request after the selected interval.</small>
         </span>

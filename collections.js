@@ -6,7 +6,46 @@ export const folder = (name) => ({
   children: [],
 });
 export const nodeId = (node) => (typeof node === "string" ? node : node.id);
-export const maxDepth = 32;
+export const maxDepth = 100;
+
+// Apply only the active tab to the last committed tree. Other edits, including
+// deleted requests, remain drafts until a full workspace save.
+export function tabSnapshot(base, current, request) {
+  const path = entries(current.layout).find(
+    (e) => e.id === request.id,
+  )?.parents;
+  if (!path?.length) throw Error("Select a request to save.");
+  const layout = structuredClone(base.layout);
+  const saved = entries(layout);
+  const original = saved.find((e) => e.id === request.id);
+  if (original && original.parent.id !== path.at(-1).id)
+    throw Error("Save the workspace to apply folder moves first.");
+  let list = layout;
+  const policies = { ...base.policies };
+  for (const folder of path) {
+    let target = list.find((x) => x.id === folder.id);
+    if (!target) {
+      if (
+        saved.some((x) => x.id === folder.id) ||
+        (list === layout && layout.some((x) => x.name === folder.name))
+      )
+        throw Error("Save the workspace to apply folder changes first.");
+      target = { ...folder, children: [] };
+      list.push(target);
+      if (current.policies?.[folder.id])
+        policies[folder.id] = current.policies[folder.id];
+    }
+    if (target.name !== folder.name)
+      throw Error("Save the workspace to apply folder renames first.");
+    list = target.children;
+  }
+  if (!original) list.push(request.id);
+  if (current.policies?.[request.id])
+    policies[request.id] = current.policies[request.id];
+  else delete policies[request.id];
+  const items = [...base.items.filter((x) => x.id !== request.id), request];
+  return { ...organize(items, layout), policies };
+}
 
 export function entries(layout) {
   const result = [];

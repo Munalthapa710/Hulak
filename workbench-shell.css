@@ -811,8 +811,286 @@ main .response:has(.responseStart) > .tabs {
   font-size: 13px;
 }
 .responseStart button {
-  gap: 12px;
-  padding: 6px 12px;
+  gap: 5px;
+  padding: 6px;
+  color: var(--muted);
+}
+main .responseStart {
+  align-self: center;
+  font-size: 12px;
+  gap: 7px;
+  overflow-y: auto;
+}
+main .responseStart svg {
+  width: 14px;
+  height: 14px;
+}
+main .response > .row > strong {
+  color: var(--ink);
+  font-size: 12px;
+  margin-right: 6px;
+}
+main .response > .row > button[hidden] {
+  display: none;
+}
+main .responseHistory select {
+  background: transparent;
+}
+main .responseHistory select:disabled {
+  opacity: 1;
+}
+main .crumb .httpGlyph {
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  line-height: 10px;
+  color: #49d3ed;
+  border-block: 1px solid #49d3ed;
+  margin-right: 4px;
+}
+main .crumb .requestSave,
+main .crumb .requestShare {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+main .crumb .requestSave button.outline,
+main .crumb .editorMenuToggle {
+  padding: 4px;
+  height: 26px;
+  border: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+main .crumb .requestSave button.outline:hover,
+main .crumb .editorMenuToggle[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--raised);
+}
+main .crumb .requestShare {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--ink);
+}
+main .crumb .requestShare button {
+  height: 23px;
+  padding: 4px 10px;
+  border-radius: 4px 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+main .crumb .requestShare button:last-child {
+  padding: 4px 6px;
+  border-left: 1px solid var(--border);
+  border-radius: 0 4px 4px 0;
+}
+main .crumb .requestShare svg {
+  width: 13px;
+  height: 13px;
+}
+main .editorMenu {
+  position: fixed;
+  inset: auto;
+  padding: 5px;
+  margin: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: #232323;
+  box-shadow: 0 9px 26px #0006;
+  width: max-content;
+  min-width: min(188px, 93vw);
+  max-width: min(330px, 93vw);
+  max-height: min(436px, 90dvh);
+  overflow: auto;
+  font-size: 13px;
+}
+main .editorMenu button,
+main .editorMenu > label {
+  display: flex;
+  align-items: center;
+  color: inherit;
+  padding: 7px 11px;
+  border: none;
+  gap: 9px;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  border-radius: 4px;
+  height: auto;
+  font-weight: 400;
+}
+main .editorMenu button:enabled:hover,
+main .editorMenu button:focus-visible {
+  background: var(--chosen);
+}
+main .editorMenu hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 5px 0;
+}
+main .editorMenu button.dangerAction {
+  color: var(--danger);
+}
+main .editorMenu kbd {
+  margin-left: auto;
+  font:
+    11px "Segoe UI",
+    sans-serif;
+  color: var(--muted);
+}
+main .editorMenu .references {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: min(255px, 88vw);
+  max-height: 125px;
+  padding-bottom: 4px;
+  overflow: auto;
+}
+main .editorMenu .references button:not(:first-child) {
+  width: auto;
+  font-size: 11px;
+  padding: 3px 7px;
+  background: #193c32;
+  color: var(--positive);
+  overflow-wrap: anywhere;
+}
+main .editorMenu .references button:first-child {
+  background: transparent;
+  color: inherit;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+main .editorMenu .references button:first-child:hover {
+  background: var(--chosen);
+}
+main article .tabs > button {
+  flex: none;
+  white-space: nowrap;
+}
+main .editorMenu .references button.missing {
+  background: #452d21;
+  color: #ffb38c;
+}
+main .request-toolbar.bodyModes .bodyMenu {
+  color: var(--muted);
+  padding: 4px;
+}
+main .request-toolbar.bodyModes .editorMenu button {
+  color: var(--ink);
+}
+main .request-toolbar.bodyModes .editorMenu select {
+  margin-left: auto;
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+main .bodySchema label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+@media (min-width: 851px) {
+  main article > .crumb {
+    height: 38px;
+  }
+  main .crumb input {
+    font-size: 13px;
+  }
+  main .crumb .locationButton {
+    color: #999;
+  }
+  main article > .tabs > button {
+    height: 24px;
+    font-size: 12px;
+    padding: 3px 6px;
+    gap: 5px;
+  }
+  main article .bar .sendGroup button.primary {
+    background: #3068c5;
+  }
+  main article .bar .sendGroup button.primary:hover {
+    background: #397ce5;
+  }
+  main article .bar .url {
+    border-radius: 6px;
+  }
+  main article .bar .url select {
+    padding-left: 10px;
+    height: 22px;
+  }
+  main .editor:has(.jsonBody) {
+    padding-bottom: 6px;
+  }
+  main .editor .jsonBody {
+    height: calc(100% - 40px);
+    border-radius: 3px;
+    border-color: var(--line);
+  }
+  main .editor .jsonBody:focus-within {
+    border-color: #565656;
+  }
+  main .editor .jsonLines {
+    min-width: 70px;
+    border-right: 1px solid #404040;
+    padding: 3px 14px 3px 15px;
+  }
+  main article .editor .jsonBody .jsonSource textarea,
+  main .editor .jsonMirror {
+    padding: 3px 10px;
+  }
+  main .editor .bodyChoices {
+    gap: 13px;
+  }
+  main .editor .bodyChoices label {
+    gap: 6px;
+  }
+  main article .response > .row {
+    height: 31px;
+  }
+  main .paneDivider:not(:hover, :focus-visible)::after {
+    opacity: 0;
+  }
+}
+@media (max-width: 720px) {
+  main .crumb .httpGlyph,
+  main .crumb .requestSave span,
+  main .crumb .requestShare button:last-child {
+    display: none;
+  }
+  main .crumb .requestShare button:first-child {
+    border-radius: 4px;
+    padding-inline: 7px;
+  }
+  main .crumb .editorMenuToggle,
+  main .crumb .requestSave button.outline,
+  main .crumb .requestShare button {
+    height: 31px;
+    min-width: 27px;
+    justify-content: center;
+  }
+  main .editorMenu button {
+    min-height: 37px;
+  }
+  main .crumb input {
+    min-width: 54px;
+  }
+  main .crumb .scopeShortcut {
+    padding: 4px;
+  }
+  main .crumb .locationButton {
+    flex-shrink: 1;
+  }
+}
+@media (max-width: 420px) {
+  main .crumb .locationButton {
+    max-width: 15%;
+  }
+  main .crumb .locationButton span {
+    text-overflow: ellipsis;
+  }
 }
 .responseStart button:hover {
   color: var(--ink);
@@ -1136,6 +1414,37 @@ body [role="status"] {
   }
 }
 @media (max-width: 550px) {
+  main article .bar .sendGroup button.sendArrow svg {
+    display: block;
+    width: 13px;
+    height: 13px;
+  }
+  main article > .tabs {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 3px;
+    row-gap: 1px;
+  }
+  main article > .tabs button {
+    min-height: 34px;
+    font-size: 12px;
+  }
+  main article .editor:has(.jsonBody) {
+    height: clamp(256px, 36dvh, 335px);
+    padding-bottom: 6px;
+  }
+  main article:not(.responseOnly) .editor:has(.jsonBody):not(:has(.bodySchema)) {
+    display: flex;
+    flex-direction: column;
+  }
+  main article .editor .bodyModes {
+    flex: none;
+    row-gap: 4px;
+    padding-bottom: 6px;
+  }
+  main article .editor .jsonBody {
+    flex: 1;
+  }
   header .brand {
     padding-right: 3px;
   }

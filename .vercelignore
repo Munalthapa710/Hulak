@@ -2,4 +2,5 @@ node_modules
 dist
 .env*
 *.png
+*.log
 README.md

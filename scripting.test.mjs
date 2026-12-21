@@ -48,6 +48,7 @@ async function fixture(source, context = {}, broker) {
       postMessage: self.postMessage,
       URL,
       URLSearchParams,
+      structuredClone,
       crypto: globalThis.crypto,
       TextEncoder,
       TextDecoder,
@@ -160,6 +161,91 @@ test("sandbox loads only bundled packages and parses common CSV and XML results"
     [true, true],
     JSON.stringify(result),
   );
+});
+test("versioned bundled packages and offline Node helpers work without remote resolution", async () => {
+  const result = await fixture(`
+    pm.test("npm", () => {
+      pm.expect(pm.require("npm:lodash@^4.17.0").sum([2,3])).to.equal(5)
+      pm.expect(pm.require("npm:yaml@2").parse("ok: true")).to.deep.equal({ok:true})
+      pm.expect(()=>pm.require("npm:lodash@^1")).to.throw(/version/)
+      pm.expect(()=>pm.require("npm:unavailable@1")).to.throw(/unavailable/)
+      pm.expect(()=>pm.require("node:fs")).to.throw(/unavailable/)
+    }).test("offline", () => {
+      pm.expect(require("node:path").resolve("demo","x")).to.equal("/demo/x")
+      pm.expect(require("querystring").parse("a=1&a=2").a).to.deep.equal(["1","2"])
+      pm.expect(require("node:buffer").Buffer.from("hello").toString("base64")).to.equal("aGVsbG8=")
+      pm.expect(require("atob")("aGVsbG8=")).to.equal("hello")
+      pm.expect(new (require("events").EventEmitter)().eventNames()).to.deep.equal([])
+    })
+  `);
+  assert.deepEqual(
+    result.tests?.map((t) => t.pass),
+    [true, true],
+    JSON.stringify(result),
+  );
+});
+test("script paths, nested substitutions, repeated fields, response stream and scheduled callbacks", async () => {
+  const result = await fixture(
+    `
+    pm.test("request", () => {
+      pm.expect(pm.execution.location.join("/")).to.equal("Demo/Users/Add")
+      pm.expect(pm.execution.location.current).to.equal("Add")
+      pm.expect(pm.variables.replaceIn("{{alias}}")).to.equal("Ada")
+      pm.expect(pm.variables.replaceIn("{{$randomBankAccount}}")).to.match(/^[0-9]{8}$/)
+      pm.expect(pm.variables.replaceIn("{{loop}}")).to.equal("{{loop}}")
+      pm.expect(pm.request.getHeaders({multiValue:true,ignoreCase:true})["x-demo"]).to.deep.equal(["1","2"])
+      pm.expect(pm.request.url.query.map(x=>x.value)).to.deep.equal(["a","b"])
+      pm.expect(pm.request.body.urlencoded.get("field")).to.equal("x")
+      pm.expect(pm.request.body.toJSON().mode).to.equal("urlencoded")
+      pm.expect(pm.response.stream.toString()).to.equal("हेलो")
+      pm.expect(pm.response.responseSize).to.equal(pm.response.stream.length)
+      pm.response.to.be.methodNotAllowed
+    })
+    const timer=setTimeout(()=>{throw Error("cancelled")},3)
+    clearTimeout(timer)
+    setTimeout(()=>pm.test("later",()=>pm.expect(pm.response.code).to.equal(405)),1)
+  `,
+    {
+      location: ["Demo", "Users", "Add"],
+      variables: { alias: "{{name}}", name: "Ada", loop: "{{loop}}" },
+      request: {
+        name: "Add",
+        url: "https://example.org/?x=a&x=b",
+        headers: [
+          { key: "x-demo", value: "1" },
+          { key: "X-Demo", value: "2" },
+        ],
+        body: {
+          mode: "urlencoded",
+          urlencoded: [{ key: "field", value: "x" }],
+        },
+      },
+      response: { status: 405, raw: "हेलो" },
+    },
+  );
+  assert.deepEqual(
+    result.tests?.map((t) => t.pass),
+    [true, true],
+    JSON.stringify(result),
+  );
+});
+test("ten approved broker calls in order and no eleventh call", async () => {
+  let count = 0;
+  const result = await fixture(
+    `
+    for(let i=0;i<10;i++) {
+      const r = await pm.execution.runRequest("demo")
+      pm.test("call",()=>pm.expect(r.json()).to.equal(i))
+    }
+    try { await pm.execution.runRequest("demo"); throw Error("missing limit") }
+    catch(e){pm.expect(e.message).to.match(/Limit 10/)}
+  `,
+    {},
+    () => ({ response: { status: 200, raw: String(count++) } }),
+  );
+  assert.equal(count, 10);
+  assert.equal(result.error, undefined);
+  assert.ok(result.tests.every((t) => t.pass));
 });
 test("broker-backed requests support callbacks, async operations, scoped overrides and denial", async () => {
   const calls = [];

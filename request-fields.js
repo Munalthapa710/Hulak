@@ -81,6 +81,7 @@ export const timeouts = [5, 10, 30, 60, 120];
 export function requestSettings(request, defaults) {
   const options = request.httpOptions;
   return {
+    ...(options?.disableCookies === true && { disableCookies: true }),
     timeout: timeouts.includes(options?.timeout)
       ? options.timeout
       : defaults.timeout,

@@ -27,6 +27,15 @@ export function ResponseMetrics({ result }) {
         </button>
         <div className="metricCard" role="tooltip">
           <strong>Response time · {result.time} ms</strong>
+          {["DNS", "TCP", "TLS"].map(
+            (stage) =>
+              result.timings?.[stage] != null && (
+                <span key={stage}>
+                  {stage}
+                  <b>{result.timings[stage]} ms</b>
+                </span>
+              ),
+          )}
           {first != null && (
             <>
               <span>

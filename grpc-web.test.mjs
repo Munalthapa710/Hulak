@@ -7,7 +7,7 @@ import {
   sendUnary,
   sendGrpc,
 } from "./grpc-web.js";
-import { parseSchema } from "./grpc-schema.js";
+import { parseSchema, parseSchemaFiles } from "./grpc-schema.js";
 const schema =
   'syntax="proto3"; package demo; message Text { string name=1; repeated int32 nums=2; uint64 size=3; bytes raw=4; enum Color { NONE=0; RED=1; } Color color=5; Text child=6; } service Echo{rpc Call(Text)returns(Text); rpc Watch(Text) returns(stream Text);}';
 const bytes = (value) => new TextEncoder().encode(value);
@@ -48,6 +48,55 @@ test("Local schema resolves unary and server streams, bytes, enums, nested and p
     /Imports/,
   );
   assert.throws(() => parseSchema("x".repeat(65537)), /64 KB/);
+});
+test("proto file imports resolve locally, preserve maps and reject missing or remote dependencies", () => {
+  const service = {
+    name: "echo.proto",
+    source: `
+    syntax="proto3"; package demo;
+    import "shared/entry.proto";
+    import "google/protobuf/timestamp.proto";
+    message Card {
+      map<string, demo.Entry> by_name = 1;
+      map<int32,string> names = 2;
+      map<bool,uint64> with_flags = 3;
+      google.protobuf.Timestamp created = 4;
+    }
+    service Echo { rpc Call(Card) returns(Card); }
+  `,
+  };
+  const entry = {
+    name: "entry.proto",
+    source: 'syntax="proto3"; package demo; message Entry { string label=1; }',
+  };
+  const [method] = parseSchemaFiles([service, entry]);
+  const value = {
+    by_name: { ["__proto__"]: { label: "kept" }, alex: { label: "Blue" } },
+    names: { "-1": "before", 1: "after" },
+    with_flags: { true: "18446744073709551615", false: "0" },
+    created: { seconds: "12" },
+  };
+  assert.deepEqual(
+    JSON.parse(method.decode(method.encode(JSON.stringify(value)))),
+    value,
+  );
+  assert.deepEqual(
+    [...method.encode('{"names":{"1":"A"}}')],
+    [18, 5, 8, 1, 18, 1, 65],
+  );
+  assert.deepEqual(JSON.parse(method.decode(new Uint8Array([18, 0]))), {
+    names: { 0: "" },
+  });
+  assert.throws(() => method.encode('{"with_flags":{"no":"1"}}'), /map key/);
+  assert.throws(() => method.encode('{"names":[]}'), /map object/);
+  assert.throws(() => method.encode('{"names":{"2147483648":"bad"}}'), /int32/);
+  assert.throws(() => parseSchemaFiles([service]), /entry.proto/);
+  assert.throws(() => parseSchemaFiles([service, entry, entry]), /distinct/);
+  assert.throws(
+    () =>
+      parseSchema('syntax="proto3"; import "https://example.org/evil.proto";'),
+    /relative/,
+  );
 });
 test("Streaming Base64 yields complete messages incrementally across arbitrary network boundaries", async (t) => {
   const codec = parseSchema(schema)[1],

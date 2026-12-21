@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Download, Monitor, Unplug } from "lucide-react";
 import { pairAgent } from "./desktop.js";
+import { AgentSession } from "./AgentSession.jsx";
 import "./desktop.css";
 export function DesktopTool({ agent, setAgent }) {
   const [code, setCode] = useState(""),
@@ -49,6 +50,7 @@ export function DesktopTool({ agent, setAgent }) {
               </li>
             ))}
           </ul>
+          <AgentSession agent={agent} />
           <p>
             Disconnect or reload this tab to switch back to browser requests.
             Press Ctrl+C in the terminal to stop the agent and invalidate the
@@ -107,8 +109,8 @@ export function DesktopTool({ agent, setAgent }) {
         </>
       )}
       <small>
-        Session only · 2 MB upload and response limit · No cookies or automatic
-        redirects
+        Session only · 2 MB upload and preview · 25 MB downloads with the latest
+        agent · No automatic redirects
       </small>
     </div>
   );

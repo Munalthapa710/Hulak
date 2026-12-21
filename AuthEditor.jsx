@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
 import { LockKeyhole, Check, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { authTypes } from "./authorization.js";
+import { grantStatus } from "./advanced-auth.js";
+import { OAuthGrant } from "./AdvancedAuth.jsx";
 import "./authorization.css";
 
 function TokenInput({ inputRef, value, onChange, className = "", ...props }) {
@@ -289,12 +291,43 @@ export function AuthEditor({
             Session credentials missing. Re-enter the required fields to send.
           </p>
         )}
-        {settings.type === "basic" && (
+        {["basic", "digest", "ntlm"].includes(settings.type) && (
           <>
             {field("username", "Username", "Username", false)}
             {field("password", "Password", "{{password}}")}
+            {settings.type === "ntlm" && (
+              <>
+                {field("domain", "Domain", "Optional", false)}
+                {field("workstation", "Workstation", "Optional", false)}
+              </>
+            )}
           </>
         )}
+        {settings.type === "awsv4" && (
+          <>
+            {field("accessKey", "Access key", "{{awsAccessKey}}")}
+            {field("secretKey", "Secret key", "{{awsSecretKey}}")}
+            {field("region", "AWS region", "us-east-1", false)}
+            {field("service", "Service name", "s3", false)}
+            {field("sessionToken", "Session token", "Optional")}
+          </>
+        )}
+        {settings.type === "oauth2" &&
+          (grantStatus(settings) ? (
+            <OAuthGrant
+              auth={settings}
+              disabled={tokenEditor?.readOnly}
+              disconnect={() => update({ type: "oauth2" })}
+            />
+          ) : (
+            <BearerField
+              key={String(collection) + "oauth"}
+              editor={tokenEditor}
+              group={group}
+              value={settings.accessToken || ""}
+              change={(accessToken) => update({ ...settings, accessToken })}
+            />
+          ))}
         {settings.type === "bearer" && (
           <BearerField
             key={String(collection)}
@@ -329,17 +362,46 @@ export function AuthEditor({
       {settings.type === "apiKey" && settings.location === "query" && (
         <p>Query keys appear in the URL and may be logged by the server.</p>
       )}
+      {settings.type === "ntlm" && (
+        <p>
+          NTLMv2 needs a paired Desktop Agent with @ewsjs/ntlm-client installed.
+          Use a trusted HTTPS endpoint or localhost.
+        </p>
+      )}
+      {settings.type === "digest" && (
+        <p>
+          Relay retries once after a Digest challenge. The browser needs access
+          to the WWW-Authenticate header.
+        </p>
+      )}
+      {settings.type === "awsv4" && (
+        <p>
+          Relay signs request headers with AWS Signature Version 4 at send time.
+        </p>
+      )}
+      {settings.type === "oauth2" &&
+        !collection &&
+        !single &&
+        !grantStatus(settings) && (
+          <p>
+            Use OAuth 2.0 · PKCE above to authorize and manage token refresh, or
+            enter an access token here.
+          </p>
+        )}
       {collection && (
         <p>
           Applies to requests inheriting auth in <b>{group}</b>. Check the
           destination before sending.
         </p>
       )}
-      {!collection && !["inherit", "none"].includes(settings.type) && (
-        <p>
-          Use a literal value or a variable such as <code>{"{{token}}"}</code>.
-        </p>
-      )}
+      {!collection &&
+        !["inherit", "none"].includes(settings.type) &&
+        !grantStatus(settings) && (
+          <p>
+            Use a literal value or a variable such as <code>{"{{token}}"}</code>
+            .
+          </p>
+        )}
     </div>
   );
 }

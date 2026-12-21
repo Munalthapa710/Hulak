@@ -70,14 +70,34 @@ export async function pairAgent(code, signal) {
   const key = code.trim();
   if (!/^[a-zA-Z0-9_-]{43}$/.test(key))
     throw Error("Paste the complete code shown by the agent.");
-  const { targets } = await invoke({ code: key }, "pair", {}, signal);
+  const { targets, sessions, ntlm } = await invoke(
+    { code: key },
+    "pair",
+    {},
+    signal,
+  );
   if (
     !Array.isArray(targets) ||
     !targets.length ||
     !targets.every((t) => typeof t === "string" && new URL(t).origin === t)
   )
     throw Error("Invalid agent response.");
-  return { code: key, targets };
+  return {
+    code: key,
+    targets,
+    ntlm,
+    session: sessions ? crypto.randomUUID() : undefined,
+  };
+}
+export function manageAgent(agent, url, action, fields = {}) {
+  if (!agent?.session || !agent.targets.includes(url))
+    throw Error("Pair the latest agent with this origin.");
+  return invoke(
+    agent,
+    "session",
+    { ...fields, session: agent.session, url, action },
+    AbortSignal.timeout(10000),
+  );
 }
 function encode(bytes) {
   if (bytes.length > 2000000) throw Error("Agent upload exceeds 2 MB.");
@@ -87,6 +107,8 @@ function encode(bytes) {
   return btoa(raw);
 }
 export async function agentFetch(agent, url, opts = {}) {
+  if (opts.ntlm && !agent?.ntlm)
+    throw Error("NTLM requires the latest paired Desktop Agent.");
   if (!agent) return fetch(url, opts);
   const target = new URL(url);
   if (!agent.targets.includes(target.origin))
@@ -112,7 +134,16 @@ export async function agentFetch(agent, url, opts = {}) {
   const data = await invoke(
     agent,
     "fetch",
-    { url: target.href, method: req.method, headers: [...req.headers], body },
+    {
+      url: target.href,
+      method: req.method,
+      headers: [...req.headers],
+      body,
+      session: agent.session,
+      disableCookies: opts.disableCookies,
+      ntlm: opts.ntlm,
+      largeDownload: opts.largeDownload,
+    },
     opts.signal,
   );
   const bytes =
@@ -125,5 +156,6 @@ export async function agentFetch(agent, url, opts = {}) {
     headers: data.headers,
   });
   Object.defineProperty(result, "url", { value: target.href });
+  result.timings = data.timings;
   return result;
 }

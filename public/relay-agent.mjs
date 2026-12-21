@@ -1,6 +1,11 @@
 #!/usr/bin/env node
-// Relay Desktop Agent. Requires Node.js 24+. No dependencies or configuration files.
+// Relay Desktop Agent. Requires Node.js 24+. Only NTLM needs an optional package.
 import { createServer } from "node:http";
+import { request as plainRequest } from "node:http";
+import { request as secureRequest } from "node:https";
+import { createSecureContext } from "node:tls";
+import { X509Certificate } from "node:crypto";
+import { createGunzip, createInflate, createBrotliDecompress } from "node:zlib";
 import { connect } from "node:http2";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -64,7 +69,224 @@ async function readBytes(stream, cap) {
   }
   return Buffer.concat(chunks);
 }
-async function runTarget(data, targets, signal) {
+// Session keys are fresh per pairing and per workspace. Keep secrets here,
+// never in the browser's cookie store, team documents or request history.
+function profileFor(profiles, origin, target, key) {
+  requireThat(
+    typeof key === "string" && /^[a-f0-9-]{36}$/.test(key),
+    400,
+    "Invalid session.",
+  );
+  const id = JSON.stringify([origin, target, key]);
+  const now = Date.now();
+  for (const [k, p] of profiles)
+    if (now - p.touched > 3600000) profiles.delete(k);
+  const profile = profiles.get(id) || { cookies: [], active: false };
+  profile.touched = now;
+  profile.cookies = profile.cookies.filter(
+    (c) => !c.expires || c.expires > now,
+  );
+  requireThat(
+    profiles.has(id) || profiles.size < 100,
+    429,
+    "Too many agent sessions.",
+  );
+  profiles.set(id, profile);
+  return profile;
+}
+function setCookie(jar, url, text) {
+  if (
+    typeof text !== "string" ||
+    text.length > 4096 ||
+    /[\x00-\x1f\x7f-\uffff]/.test(text)
+  )
+    return false;
+  const [pair, ...attributes] = text.split(";").map((x) => x.trim());
+  const at = pair.indexOf("=");
+  const name = pair.slice(0, at),
+    value = pair.slice(at + 1);
+  if (at <= 0 || !/^[\w!#$%&'*+.^`|~-]+$/.test(name) || /[,\s\\]/.test(value))
+    return false;
+  const attrs = new Map(
+    attributes.map((a) => {
+      const i = a.indexOf("=");
+      return [
+        (i < 0 ? a : a.slice(0, i)).trim().toLowerCase(),
+        i < 0 ? "" : a.slice(i + 1).trim(),
+      ];
+    }),
+  );
+  const domain = attrs.get("domain")?.toLowerCase().replace(/^\./, "");
+  // Restrict even domain cookies to the exact paired origin.
+  if (domain && url.hostname !== domain && !url.hostname.endsWith("." + domain))
+    return false;
+  const secure = attrs.has("secure"),
+    httpOnly = attrs.has("httponly");
+  const path = attrs.get("path")?.startsWith("/")
+    ? attrs.get("path")
+    : url.pathname.slice(0, url.pathname.lastIndexOf("/")) || "/";
+  if (
+    (secure && url.protocol !== "https:") ||
+    (/^__(Secure|Host)-/.test(name) && !secure) ||
+    (name.startsWith("__Host-") &&
+      (attrs.has("domain") || attrs.get("path") !== "/")) ||
+    (attrs.get("samesite")?.toLowerCase() === "none" && !secure)
+  )
+    return false;
+  const max = attrs.get("max-age");
+  const expires = /^-?\d+$/.test(max)
+    ? Date.now() + Math.min(34560000, Number(max)) * 1000
+    : Date.parse(attrs.get("expires"));
+  const existing = jar.cookies.find((c) => c.name === name && c.path === path);
+  if (expires <= Date.now()) {
+    jar.cookies = jar.cookies.filter((c) => c !== existing);
+    return true;
+  }
+  const item = {
+    name,
+    path,
+    value,
+    secure,
+    httpOnly,
+    expires: Number.isFinite(expires) ? expires : null,
+  };
+  if (existing) Object.assign(existing, item);
+  else {
+    if (jar.cookies.length >= 100) jar.cookies.shift();
+    jar.cookies.push(item);
+  }
+  return true;
+}
+function manageSession(data, profile, target) {
+  switch (data.action) {
+    case "list":
+      break;
+    case "enable":
+      profile.active = data.enabled === true;
+      break;
+    case "remove":
+      profile.cookies = profile.cookies.filter(
+        (c) => c.name !== data.name || c.path !== data.path,
+      );
+      break;
+    case "clear":
+      profile.cookies = [];
+      break;
+    case "set":
+      requireThat(
+        setCookie(profile, new URL(target), data.line),
+        400,
+        "Invalid cookie or domain, path or Secure attribute.",
+      );
+      break;
+    case "cert": {
+      const { cert, key, ca, passphrase } = data;
+      requireThat(
+        target.startsWith("https://") &&
+          !!cert === !!key &&
+          (cert || ca) &&
+          [cert, key, ca, passphrase].every(
+            (x) => typeof x === "string" && x.length < 128000,
+          ),
+        400,
+        "Select a certificate and key or a CA for an HTTPS target.",
+      );
+      const credentials = {
+        ...(cert && { cert, key, passphrase }),
+        ...(ca && { ca }),
+      };
+      try {
+        if (cert) new X509Certificate(cert);
+        if (ca) new X509Certificate(ca);
+        createSecureContext(credentials);
+      } catch {
+        requireThat(false, 400, "Invalid PEM certificate, key or passphrase.");
+      }
+      profile.tls = credentials;
+      break;
+    }
+    case "uncert":
+      delete profile.tls;
+      break;
+    default:
+      requireThat(false, 400, "Unknown session action.");
+  }
+  return {
+    active: profile.active,
+    client: !!profile.tls?.cert,
+    ca: !!profile.tls?.ca,
+    cookies: profile.cookies.map(
+      ({ name, path, secure, httpOnly, expires }) => ({
+        name,
+        path,
+        secure,
+        httpOnly,
+        expires,
+      }),
+    ),
+  };
+}
+async function timedRequest(url, headers, method, body, signal, tls, timings) {
+  const start = performance.now();
+  let last = start;
+  function mark(stage) {
+    const now = performance.now();
+    timings[stage] = Math.round((now - last) * 10) / 10;
+    last = now;
+  }
+  const incoming = await new Promise((resolve, reject) => {
+    const request = url.protocol === "https:" ? secureRequest : plainRequest;
+    headers.set("accept-encoding", "identity");
+    const req = request(
+      url,
+      {
+        ...tls,
+        method,
+        signal,
+        agent: false,
+        headers: Object.fromEntries(headers),
+      },
+      resolve,
+    );
+    req.once("socket", (s) => {
+      s.once("lookup", () => mark("DNS"));
+      s.once("connect", () => mark("TCP"));
+      s.once("secureConnect", () => mark("TLS"));
+    });
+    req.once("error", reject);
+    req.end(body);
+  });
+  timings.headers = Math.round(performance.now() - start);
+  const responseHeaders = new Headers();
+  for (let i = 0; i < incoming.rawHeaders.length; i += 2)
+    responseHeaders.append(incoming.rawHeaders[i], incoming.rawHeaders[i + 1]);
+  const noBody =
+    method === "HEAD" || [204, 205, 304].includes(incoming.statusCode);
+  if (noBody) incoming.resume();
+  const decode = {
+    gzip: createGunzip,
+    deflate: createInflate,
+    br: createBrotliDecompress,
+  }[incoming.headers["content-encoding"]];
+  let stream = noBody ? null : incoming;
+  if (
+    stream &&
+    typeof decode === "function" &&
+    ["gzip", "br", "deflate"].includes(incoming.headers["content-encoding"])
+  ) {
+    const decoder = decode();
+    incoming.on("error", (error) => decoder.destroy(error));
+    decoder.on("close", () => incoming.destroy());
+    stream = incoming.pipe(decoder);
+  }
+  return {
+    status: incoming.statusCode,
+    statusText: incoming.statusMessage,
+    headers: responseHeaders,
+    body: stream,
+  };
+}
+async function runTarget(data, targets, signal, profile) {
   const url = parseUrl(data.url);
   requireThat(
     targets.has(url.origin),
@@ -106,15 +328,46 @@ async function runTarget(data, targets, signal) {
     body = Buffer.from(data.body, "base64");
     requireThat(body.length <= limit, 413, "Agent upload exceeds 2 MB.");
   }
-  const response = await fetch(url, {
-    headers,
-    body,
-    method: data.method,
-    redirect: "manual",
-    credentials: "omit",
-    signal,
-  });
-  const bytes = response.body ? await readBytes(response.body, limit) : null;
+  const useJar = profile?.active && !data.disableCookies;
+  if (useJar) {
+    const cookie = profile.cookies
+      .filter(
+        (c) =>
+          url.pathname === c.path ||
+          url.pathname.startsWith(c.path.endsWith("/") ? c.path : c.path + "/"),
+      )
+      .sort((a, b) => b.path.length - a.path.length)
+      .map((c) => c.name + "=" + c.value)
+      .join("; ");
+    requireThat(
+      cookie.length < 16384,
+      400,
+      "Cookies too large. Clear unused cookies.",
+    );
+    if (cookie) headers.set("cookie", cookie);
+  }
+  const timings = {};
+  requireThat(
+    !data.ntlm || !profile?.tls,
+    400,
+    "NTLM and custom certificates cannot be combined.",
+  );
+  const response = data.ntlm
+    ? await runNtlm(url, headers, body, data.method, data.ntlm, signal)
+    : await timedRequest(
+        url,
+        headers,
+        data.method,
+        body,
+        signal,
+        profile?.tls,
+        timings,
+      );
+  const cap = data.largeDownload === true ? 25000000 : limit;
+  const bytes = response.body ? await readBytes(response.body, cap) : null;
+  if (useJar)
+    for (const line of response.headers.getSetCookie())
+      setCookie(profile, url, line);
   // Node fetch transparently decodes compressed bodies. Never relay a cookie to the application.
   const safeHeaders = [...response.headers].filter(
     ([k]) =>
@@ -130,6 +383,7 @@ async function runTarget(data, targets, signal) {
     status: response.status,
     statusText: response.statusText,
     headers: safeHeaders,
+    timings,
     body: bytes === null ? null : bytes.toString("base64"),
   };
 }
@@ -307,6 +561,7 @@ function nativeRpc(data, targets, signal, res, calls, origin) {
 }
 export async function startAgent(origins, port = 47831) {
   const calls = new Map();
+  const profiles = new Map();
   const targets = new Set(origins.map(allowOrigin));
   requireThat(
     targets.size > 0,
@@ -341,9 +596,13 @@ export async function startAgent(origins, port = 47831) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader("Vary", "Origin");
         requireThat(
-          ["/v1/pair", "/v1/fetch", "/v1/grpc", "/v1/grpc-write"].includes(
-            req.url,
-          ),
+          [
+            "/v1/pair",
+            "/v1/session",
+            "/v1/fetch",
+            "/v1/grpc",
+            "/v1/grpc-write",
+          ].includes(req.url),
           404,
           "Unknown endpoint.",
         );
@@ -372,7 +631,7 @@ export async function startAgent(origins, port = 47831) {
           "Expected JSON.",
         );
         if (req.url === "/v1/pair") {
-          send(200, { targets: [...targets] });
+          send(200, { targets: [...targets], sessions: true, ntlm: true });
           return;
         }
         requireThat(
@@ -411,7 +670,16 @@ export async function startAgent(origins, port = 47831) {
           send(200, { ok: true });
           return;
         }
-        send(200, await runTarget(data, targets, signal));
+        const target = parseUrl(data.url).origin;
+        requireThat(targets.has(target), 403, "Target origin is not allowed.");
+        const profile =
+          data.session && profileFor(profiles, origin, target, data.session);
+        if (req.url === "/v1/session") {
+          requireThat(profile, 400, "No agent session.");
+          send(200, manageSession(data, profile, target));
+          return;
+        }
+        send(200, await runTarget(data, targets, signal, profile));
       } catch (e) {
         send(e.status || 502, {
           error: e.status
@@ -446,5 +714,117 @@ if (import.meta.main) {
           : "Could not start agent.",
     );
     process.exitCode = 1;
+  }
+}
+
+// Connection-oriented NTLMv2 uses a private, single-use HTTP/1.1 pool.
+// Never share an authenticated socket across requests, tabs or workspaces.
+async function runNtlm(url, headers, body, method, ntlm, signal) {
+  requireThat(
+    url.protocol === "https:" ||
+      ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname),
+    400,
+    "NTLM needs HTTPS or loopback.",
+  );
+  const { username, password, domain = "", workstation = "" } = ntlm;
+  requireThat(
+    username &&
+      password &&
+      [username, password, domain, workstation].every(
+        (v) => typeof v === "string" && v.length <= 1024 && !/[\0\r\n]/.test(v),
+      ) &&
+      username.length + domain.length + workstation.length <= 192 &&
+      !headers.has("authorization"),
+    400,
+    "Check the NTLM credentials and remove any manual Authorization header.",
+  );
+  const { default: client } = await import("@ewsjs/ntlm-client").catch(() => {
+    throw Object.assign(
+      Error(
+        "Install @ewsjs/ntlm-client@3.0.1 in the Desktop Agent directory for NTLM.",
+      ),
+      { status: 400 },
+    );
+  });
+  const transport = await import(
+    url.protocol === "https:" ? "node:https" : "node:http"
+  );
+  const agent = new transport.Agent({ keepAlive: true, maxSockets: 1 });
+  let firstSocket;
+  function send(authorization, probe) {
+    return new Promise((resolve, reject) => {
+      const outgoing = probe ? {} : Object.fromEntries(headers);
+      outgoing.authorization = authorization;
+      outgoing["accept-encoding"] = "identity";
+      const req = transport.request(
+        url,
+        {
+          method: probe ? "HEAD" : method,
+          agent,
+          signal,
+          headers: outgoing,
+        },
+        resolve,
+      );
+      req.on("error", reject);
+      req.once("socket", (socket) => {
+        if (probe) firstSocket = socket;
+        if (socket !== firstSocket) {
+          req.destroy(
+            Object.assign(
+              Error("NTLM needs a persistent HTTP/1.1 connection."),
+              { status: 400 },
+            ),
+          );
+          return;
+        }
+        req.end(probe ? undefined : body);
+      });
+    });
+  }
+  try {
+    // Use HEAD for the challenge. Never submit a mutation or body twice.
+    const probe = await send(
+      client.createType1Message(workstation, domain),
+      true,
+    );
+    const challenge = probe.headers["www-authenticate"]?.match(
+      /(?:^|,\s*)NTLM\s+([a-zA-Z0-9+/]+=*)(?=,|$)/i,
+    );
+    await readBytes(probe, limit);
+    requireThat(
+      probe.statusCode === 401 && challenge,
+      400,
+      "The endpoint must issue an NTLM challenge on HEAD.",
+    );
+    const info = client.decodeType2Message(challenge[1]);
+    requireThat(
+      info.version === 2 &&
+        info.challenge?.length === 8 &&
+        info.targetInfo?.buffer?.length,
+      400,
+      "The server must support NTLMv2 with target information.",
+    );
+    const answer = client.createType3Message(
+      info,
+      username,
+      password,
+      workstation,
+      domain || info.targetName,
+    );
+    const response = await send(answer, false);
+    const bytes = await readBytes(response, limit);
+    const empty =
+      method === "HEAD" || [204, 205, 304].includes(response.statusCode);
+    const result = new Headers();
+    for (let i = 0; i < response.rawHeaders.length; i += 2)
+      result.append(response.rawHeaders[i], response.rawHeaders[i + 1]);
+    return new Response(empty ? null : bytes, {
+      status: response.statusCode,
+      statusText: response.statusMessage,
+      headers: result,
+    });
+  } finally {
+    agent.destroy();
   }
 }

@@ -1,3 +1,5 @@
+import { grantStatus, grantToken, randomValue } from "./advanced-auth.js";
+
 // The caller owns these settings in React state. Never attach them to a saved request.
 export const authTypes = {
   inherit: "Inherit from parent",
@@ -5,6 +7,10 @@ export const authTypes = {
   bearer: "Bearer Token",
   basic: "Basic Auth",
   apiKey: "API Key",
+  oauth2: "OAuth 2.0",
+  digest: "Digest Auth",
+  awsv4: "AWS Signature",
+  ntlm: "NTLM Authentication",
   custom: "Custom Authorization",
 };
 
@@ -43,6 +49,7 @@ export function applyAuthorization(
   collectionAuth,
   expand = (s) => s,
 ) {
+  pending.delete(headers);
   const config = effectiveAuth(auth, collectionAuth);
   if (config.required?.some((k) => !config[k]))
     throw Error(
@@ -56,6 +63,51 @@ export function applyAuthorization(
   switch (config.type) {
     case "none":
       return;
+    case "oauth2":
+    case "digest":
+    case "awsv4":
+    case "ntlm": {
+      if (
+        url.protocol !== "https:" &&
+        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+      )
+        throw Error(
+          "Use HTTPS or a loopback endpoint for this authorization type.",
+        );
+      const plan = { type: config.type, url: url.href };
+      if (config.type === "oauth2") {
+        if (grantStatus(config)) plan.auth = config;
+        else plan.bearer = field("accessToken", "an OAuth 2.0 token").trim();
+      } else if (config.type === "awsv4") {
+        plan.signing = {
+          accessKeyId: field("accessKey", "an access key").trim(),
+          secretAccessKey: field("secretKey", "a secret key"),
+          region: field("region", "an AWS region").trim(),
+          service: field("service", "a service name").trim(),
+          sessionToken: expand(config.sessionToken || "").trim(),
+        };
+        if (
+          ![plan.signing.region, plan.signing.service].every((value) =>
+            /^[\w.-]+$/.test(value),
+          )
+        )
+          throw Error("Check the AWS region and service name.");
+      } else {
+        plan.login = {
+          username: field("username", "a username"),
+          password: expand(config.password || ""),
+        };
+        if (config.type === "ntlm") {
+          plan.login.domain = expand(config.domain || "");
+          plan.login.workstation = expand(config.workstation || "");
+          if (!plan.login.password) throw Error("Enter a password in Auth.");
+        } else if (/["\\:\r\n]/.test(plan.login.username))
+          throw Error("Check your Digest username.");
+      }
+      headers.delete("Authorization");
+      pending.set(headers, plan);
+      return;
+    }
     case "basic":
       return setHeader(
         headers,
@@ -98,4 +150,91 @@ export function applyAuthorization(
     default:
       throw Error("Choose a supported authorization type.");
   }
+}
+
+// Resolve variables (including Vault) during build, then authorize only after
+// confirmation, with the exact body and destination that will be sent.
+const pending = new WeakMap();
+export async function authorizedFetch(url, opts, dispatch) {
+  const plan = pending.get(opts.headers);
+  if (!plan) return dispatch(url, opts);
+  if (plan.url !== String(url))
+    throw Error("Destination changed during authorization.");
+  opts.signal?.throwIfAborted();
+  const headers = new Headers(opts.headers);
+  const safe = { ...opts, headers, redirect: "error" };
+  if (plan.type === "oauth2") {
+    const token = plan.bearer || (await grantToken(plan.auth, opts.signal));
+    setHeader(headers, "Authorization", "Bearer " + token);
+  } else if (plan.type === "ntlm") {
+    safe.ntlm = plan.login;
+  } else if (plan.type === "awsv4") {
+    const { AwsV4Signer } = await import("aws4fetch");
+    try {
+      // Serialize once, including a single multipart boundary for both signing and send.
+      const request = new Request(url, safe);
+      const body = request.body ? await request.arrayBuffer() : undefined;
+      const signer = new AwsV4Signer({
+        url,
+        method: request.method,
+        headers: request.headers,
+        body,
+        ...plan.signing,
+      });
+      safe.headers = (await signer.sign()).headers;
+      safe.body = body;
+    } catch {
+      throw Error(
+        "Could not sign the request. Check the AWS settings and payload.",
+      );
+    }
+  } else if (plan.type === "digest") {
+    const response = await dispatch(url, safe);
+    if (response.status !== 401) return response;
+    const challenge = response.headers.get("www-authenticate");
+    if (!challenge || !/^Digest\s/i.test(challenge)) return response;
+    await response.body?.cancel().catch(() => {});
+    const { default: DigestClient } = await import("digest-fetch");
+    const algorithmName = DigestClient.parse(challenge, "algorithm") || "MD5";
+    const algorithm = [
+      "SHA-256",
+      "SHA-256-sess",
+      "SHA-512-256",
+      "SHA-512-256-sess",
+      "MD5",
+      "MD5-sess",
+    ].find((name) => name.toLowerCase() === algorithmName.toLowerCase());
+    const qop = DigestClient.parse(challenge, "qop");
+    if (
+      !algorithm ||
+      (qop !== null && !qop.split(",").includes("auth")) ||
+      !DigestClient.parse(challenge, "nonce") ||
+      DigestClient.parse(challenge, "realm") === null
+    )
+      throw Error(
+        "Unsupported Digest challenge. Use a server supporting qop=auth.",
+      );
+    const target = new URL(url);
+    target.hash = "";
+    try {
+      const client = new DigestClient(
+        plan.login.username,
+        plan.login.password,
+        { algorithm },
+      );
+      client.makeNonce = randomValue;
+      client.parseAuth(challenge);
+      // digest-fetch sets two representations. Pass it a fresh object and use
+      // only the generated header, preserving all existing request options.
+      const result = client.addAuth(target.href, {
+        method: opts.method,
+        headers: {},
+      });
+      setHeader(headers, "Authorization", result.headers.Authorization);
+    } catch {
+      throw Error("Could not answer the Digest challenge.");
+    }
+  }
+  opts.signal?.throwIfAborted();
+  return dispatch(url, safe);
 }

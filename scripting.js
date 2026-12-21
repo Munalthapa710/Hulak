@@ -1,6 +1,7 @@
 import { captureValue } from "./assertions.js";
 import { values, scopes } from "./variables.js";
-import { parse } from "./core.js";
+import { headerRows } from "./request-fields.js";
+import { exportBody } from "./body.js";
 import { scriptBroker } from "./script-network.js";
 
 export function scriptContext(
@@ -115,16 +116,20 @@ export async function runArmedScript(r, phase, context) {
   if (!isArmed(r, phase)) return blank();
   armScript(r, phase, false);
   const { save, runState, target, changes, request = r, ...safe } = context;
-  const original = parse(request.headers || "");
+  // A plain object would drop duplicate header rows before the script runs.
+  const original = headerRows({ headers: request.headers || "" }).map(
+    ({ key, value }) => ({ key: key.trim(), value: value.trim() }),
+  );
   const result = await runScript(sourceFor(r, phase), {
     ...safe,
+    location: safe.location || [request.group, request.name].filter(Boolean),
     request: {
       method: request.method,
       name: request.name,
       id: request.id,
       url: request.url,
       headers: original,
-      body: { mode: request.bodyMode || "raw", raw: request.body || "" },
+      body: exportBody(request),
     },
     eventName: phase === "pre" ? "prerequest" : "test",
   });

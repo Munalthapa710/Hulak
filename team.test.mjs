@@ -3,6 +3,42 @@ import assert from "node:assert/strict";
 import { auth, team, outbox } from "./fake.test.mjs";
 import { make } from "./core.js";
 import { organize, addFolder, moveNode } from "./collections.js";
+test("optional account handles are unique, case insensitive and require a valid password", async () => {
+  const a = client(),
+    b = client();
+  const registration = {
+    action: "register",
+    email: "handle@example.org",
+    username: "Sample.user",
+    password: "example-only-test",
+  };
+  assert.equal(
+    (await a(auth, "POST", registration)).user.username,
+    "sample.user",
+  );
+  const login = {
+    action: "login",
+    email: "SAMPLE.User",
+    password: registration.password,
+  };
+  assert.equal((await b(auth, "POST", login)).user.email, registration.email);
+  await b(auth, "POST", { ...login, password: "example-other" }, {}, 401);
+  await b(auth, "POST", { ...login, email: "unknown" }, {}, 401);
+  await b(
+    auth,
+    "POST",
+    { ...registration, email: "other-handle@example.org" },
+    {},
+    409,
+  );
+  await b(
+    auth,
+    "POST",
+    { ...registration, email: "other-handle@example.org", username: "../bad" },
+    {},
+    400,
+  );
+});
 test("Password recovery keeps the public result uniform, enforces the cooldown, and revokes earlier sessions", async () => {
   const a = client(),
     b = client();

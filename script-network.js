@@ -161,7 +161,7 @@ export function scriptBroker({
 } = {}) {
   let count = 0;
   return async (message) => {
-    if (++count > 3) throw Error("Limit three additional requests per script.");
+    if (++count > 10) throw Error("Limit 10 additional requests per script.");
     const request = prepareScriptRequest(message, items);
     const deadline = AbortSignal.timeout(30000);
     const active = signal ? AbortSignal.any([deadline, signal]) : deadline;

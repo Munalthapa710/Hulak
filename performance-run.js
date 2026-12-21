@@ -46,7 +46,7 @@ export function metrics(samples, settings, elapsedMs, state) {
   };
 }
 
-function pause(ms, signal) {
+export function pause(ms, signal) {
   if (signal.aborted || ms === 0) return;
   return new Promise((resolve) => {
     const timer = setTimeout(done, ms);
@@ -59,14 +59,14 @@ function pause(ms, signal) {
   });
 }
 
-export async function probe(url, signal) {
+export async function probe(url, signal, timeoutMs = 5000) {
   const response = await fetch(url, {
     method: "GET",
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
     referrerPolicy: "no-referrer",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
   });
   let size = 0;
   if (response.body) {

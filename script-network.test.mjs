@@ -107,9 +107,8 @@ test("saved request executes without nested scripts or private context, declines
   });
   await assert.rejects(call(request), /declined/);
   stop.abort();
-  await assert.rejects(call(request), /aborted/);
-  await assert.rejects(call(request), /aborted/);
-  await assert.rejects(call(request), /Limit three/);
+  for (let i = 1; i < 10; i++) await assert.rejects(call(request), /aborted/);
+  await assert.rejects(call(request), /Limit 10/);
   assert.equal(seen, 1);
 });
 test("loopback broker handles JSON, denies redirects and enforces response size", async (t) => {

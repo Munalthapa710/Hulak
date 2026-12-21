@@ -41,17 +41,18 @@ export function make(
     note: "",
   };
 }
+function headerPairs(text) {
+  return text
+    .split("\n")
+    .filter((s) => s.trim())
+    .map((s) => {
+      const i = s.indexOf(":");
+      if (i < 1) throw Error("Use one Key: value per line");
+      return [s.slice(0, i).trim(), s.slice(i + 1).trim()];
+    });
+}
 export function parse(text) {
-  return Object.fromEntries(
-    text
-      .split("\n")
-      .filter((s) => s.trim())
-      .map((s) => {
-        const i = s.indexOf(":");
-        if (i < 1) throw Error("Use one Key: value per line");
-        return [s.slice(0, i).trim(), s.slice(i + 1).trim()];
-      }),
-  );
+  return Object.fromEntries(headerPairs(text));
 }
 export function build(r, vars, auth, collectionAuth, files, urlVars = vars) {
   const expand = (s) => interpolate(s, vars);
@@ -64,7 +65,15 @@ export function build(r, vars, auth, collectionAuth, files, urlVars = vars) {
   )
     throw Error("Enter an HTTP(S) URL without embedded credentials.");
   applyPathParams(url, r, expandUrl);
-  const headers = new Headers(parse(expand(r.headers)));
+  // Keep row order until Headers combines repeatable fields. Expanding each
+  // value separately also stops a multiline variable injecting a new row.
+  const headers = new Headers();
+  for (const [name, value] of headerPairs(r.headers)) {
+    const key = expand(name),
+      field = expand(value);
+    if (/[\r\n]/.test(key + field)) throw Error("Invalid header value.");
+    headers.append(key, field);
+  }
   applyAuthorization(url, headers, auth, collectionAuth, expand);
   const body = prepareBody(r, headers, expand, files);
   return [
@@ -79,7 +88,129 @@ export function build(r, vars, auth, collectionAuth, files, urlVars = vars) {
     },
   ];
 }
+const scriptFields = [
+  ["prerequest", "preScript"],
+  ["test", "postScript"],
+];
+function metadata(node, source, events) {
+  const description = source.description?.content ?? source.description;
+  if (typeof description === "string" && description)
+    node.description = description;
+  for (const [listen, key] of scriptFields) {
+    const text = events
+      .filter((e) => e?.listen === listen && !e.disabled && !e.script?.disabled)
+      .map((e) => e.script?.exec)
+      .map((v) =>
+        Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : "",
+      )
+      .filter(Boolean)
+      .join("\n;\n");
+    if (text && text.length <= 20000) node[key] = text;
+  }
+}
+function restoreScopes(node, out) {
+  // Hoist a shared prefix only when every descendant still has it. Moving
+  // or editing a request must never cause an additional script to run.
+  const leaves = [];
+  function collect(entry) {
+    if (entry.item) entry.item.forEach(collect);
+    else leaves.push(entry);
+  }
+  collect(out);
+  for (const [listen, key] of scriptFields) {
+    const prefix = node[key];
+    if (!leaves.length || typeof prefix !== "string" || !prefix) continue;
+    const all = leaves.map(
+      (leaf) =>
+        leaf.event.find((e) => e.listen === listen)?.script.exec.join("\n") ||
+        "",
+    );
+    if (
+      !all.every((text) => text === prefix || text.startsWith(prefix + "\n;\n"))
+    )
+      continue;
+    (out.event ??= []).push({
+      listen,
+      script: { type: "text/javascript", exec: prefix.split("\n") },
+    });
+    leaves.forEach((leaf, i) => {
+      const rest = all[i].slice(prefix.length + 3);
+      leaf.event = leaf.event.filter((e) => e.listen !== listen);
+      if (rest)
+        leaf.event.push({
+          listen,
+          script: { type: "text/javascript", exec: rest.split("\n") },
+        });
+    });
+  }
+  node.children.forEach((child, i) => {
+    if (typeof child !== "string") restoreScopes(child, out.item[i]);
+  });
+}
+function readExamples(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(
+      (x) =>
+        Number.isInteger(x?.code) &&
+        x.code >= 100 &&
+        x.code < 600 &&
+        typeof x.body === "string" &&
+        x.body.length <= 2000000,
+    )
+    .slice(0, 20)
+    .map((x) => {
+      let body = x.body;
+      try {
+        body = JSON.stringify(JSON.parse(body), null, 2);
+      } catch {}
+      const headers = importHeaders(
+        Array.isArray(x.header) ? x.header : [],
+        sensitive,
+      ).headers;
+      const mime =
+        new Headers(parse(headers)).get("content-type")?.split(";")[0] ||
+        "text/plain";
+      const file = new Blob([x.body], { type: "application/octet-stream" });
+      return {
+        name: String(x.name || "Example"),
+        ok: x.code >= 200 && x.code < 300,
+        status: x.code + " " + String(x.status || ""),
+        time: 0,
+        raw: x.body,
+        body,
+        headers,
+        file,
+        mime,
+        filename: "example.txt",
+        size: file.size,
+      };
+    });
+}
+export function attachExamples(data, examples) {
+  function visit(node) {
+    if (Array.isArray(node.item)) return node.item.forEach(visit);
+    const list = Object.hasOwn(examples, node.id) ? examples[node.id] : [];
+    const portable = list.filter(
+      (x) => !x.sessionOnly && !x.hex && x.raw?.length <= 2000000,
+    );
+    if (portable.length)
+      node.response = portable.map((x) => ({
+        name: x.name,
+        code: parseInt(x.status),
+        status: x.status.split(" ").slice(1).join(" "),
+        originalRequest: node.request,
+        body: x.raw,
+        header: headerRows(x)
+          .filter((h) => !sensitive(h.key))
+          .map(({ key, value }) => ({ key, value })),
+      }));
+  }
+  visit(data);
+  return data;
+}
 export function importCollection(data, existing = [], roots = []) {
+  const examples = Object.create(null);
   const policies = Object.create(null);
   function remember(id, source) {
     const p = readPolicy(source);
@@ -104,6 +235,7 @@ export function importCollection(data, existing = [], roots = []) {
       const events = [...parents, ...(Array.isArray(i.event) ? i.event : [])];
       if (i.item) {
         const child = folder(String(i.name || "Folder").trim() || "Folder");
+        metadata(child, i, Array.isArray(i.event) ? i.event : []);
         if (typeof i.id === "string") child.postmanId = i.id;
         remember(child.id, i);
         parent.children.push(child);
@@ -148,6 +280,8 @@ export function importCollection(data, existing = [], roots = []) {
         r.id = i.id;
       }
       ids.add(r.id);
+      const samples = readExamples(i.response);
+      if (samples.length) examples[r.id] = samples;
       for (const [listen, key] of [
         ["prerequest", "preScript"],
         ["test", "postScript"],
@@ -166,7 +300,10 @@ export function importCollection(data, existing = [], roots = []) {
           throw Error("Combined script exceeds 20,000 characters.");
         if (source) r[key] = source;
       }
-      r.note = typeof q.description === "string" ? q.description : "";
+      r.note = String(
+        q.description?.content ??
+          (typeof q.description === "string" ? q.description : ""),
+      );
       Object.assign(r, importHeaders(q.header || [], sensitive));
       remember(r.id, { auth: q.auth });
       items.push(r);
@@ -181,6 +318,13 @@ export function importCollection(data, existing = [], roots = []) {
     data.item.every((i) => Array.isArray(i.item));
   for (const source of wrapped ? data.item : [data]) {
     const root = folder(rootName(wrapped ? source.name : data.info.name));
+    metadata(
+      root,
+      wrapped ? source : data.info,
+      wrapped ? [...events, ...(source.event || [])] : events,
+    );
+    const postmanId = wrapped ? source.id : data.info._postman_id;
+    if (typeof postmanId === "string" && postmanId) root.postmanId = postmanId;
     remember(
       root.id,
       wrapped && data.item.length === 1 && data.variable
@@ -200,7 +344,7 @@ export function importCollection(data, existing = [], roots = []) {
     throw Error("No supported requests");
   Object.assign(policies, savedPolicies(layout, policies));
   Object.defineProperty(layout, "policies", { value: policies });
-  return { items, layout, policies };
+  return { items, layout, policies, examples };
 }
 export function fromPostman(data, existing = []) {
   const { items, layout } = importCollection(data, existing);
@@ -222,6 +366,7 @@ export function toPostman(
     if (typeof node !== "string")
       return {
         name: node.name,
+        ...(node.description && { description: node.description }),
         ...writePolicy(policies[node.id]),
         ...(node.postmanId && { id: node.postmanId }),
         item: node.children.map(serialize),
@@ -231,7 +376,11 @@ export function toPostman(
     Object.assign(result.request, writePolicy(policies[node]));
     return result;
   }
-  const item = organize(items, layout).layout.map(serialize);
+  const item = organize(items, layout).layout.map((node) => {
+    const out = serialize(node);
+    restoreScopes(node, out);
+    return out;
+  });
   // Newman resolves variables at collection level, not on a folder. Never
   // merge values from unrelated roots, even if their variable names match.
   const variable = item.length === 1 ? item[0].variable : undefined;
@@ -253,9 +402,15 @@ export function exportCollection(items, root, policies) {
     [root],
     policies,
   );
-  const { name, item, auth } = doc.item[0];
+  const { name, item, auth, event, description, id } = doc.item[0];
   return {
-    info: { name, schema: doc.info.schema },
+    info: {
+      name,
+      schema: doc.info.schema,
+      ...(description && { description }),
+      ...(id && { _postman_id: id }),
+    },
+    ...(event && { event }),
     ...(doc.variable && { variable: doc.variable }),
     ...(auth && { auth }),
     item,

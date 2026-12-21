@@ -4,10 +4,82 @@ import {
   authorizationURL,
   callbackCode,
   challenge,
-  exchangeCode,
+  exchangeGrant,
+  grantStatus,
+  refreshGrant,
+  setGrantAuto,
   randomValue,
 } from "./advanced-auth.js";
 import "./advanced-auth.css";
+
+export function OAuthGrant({ auth, disabled, disconnect }) {
+  const [pending, wait] = useState(false);
+  const [note, status] = useState("");
+  const job = useRef(null);
+  useEffect(() => () => job.current?.abort(), [auth]);
+  const info = grantStatus(auth);
+  if (!info) return null;
+  async function refresh() {
+    const controller = new AbortController();
+    job.current = controller;
+    wait(true);
+    status("");
+    try {
+      await refreshGrant(
+        auth,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+      );
+      status("Token refreshed");
+    } catch (e) {
+      status(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="oauthGrant">
+      <span>
+        {info.expires != null
+          ? "Expires " + new Date(info.expires).toLocaleString()
+          : "Expiry not provided"}
+      </span>
+      {info.refreshable ? (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              disabled={disabled || pending}
+              checked={info.auto}
+              onChange={(e) => {
+                setGrantAuto(auth, e.target.checked);
+                status(
+                  e.target.checked
+                    ? "Automatic refresh enabled"
+                    : "Automatic refresh off",
+                );
+              }}
+            />{" "}
+            Auto-refresh token
+          </label>
+          <button
+            type="button"
+            className="outline"
+            disabled={disabled || pending}
+            onClick={refresh}
+          >
+            {pending ? "Refreshing…" : "Refresh token"}
+          </button>
+        </>
+      ) : (
+        <span>No refresh token issued by provider</span>
+      )}
+      <button type="button" disabled={disabled || pending} onClick={disconnect}>
+        Remove token
+      </button>
+      <span role="status">{note}</span>
+    </div>
+  );
+}
 
 export function OAuthTool({ onToken }) {
   const [pending, P] = useState(false),
@@ -81,17 +153,18 @@ export function OAuthTool({ onToken }) {
           if (!code) return;
           flow.exchanging = true;
           S("Exchanging the authorization code…");
-          const token = await exchangeCode(
+          const auth = await exchangeGrant(
             settings,
             code,
             verifier,
             flow.controller.signal,
+            config.automatic === "on",
           );
           if (active.current !== flow) return;
           cleanup();
           P(false);
           S("Bearer token applied to this request.");
-          onToken(token);
+          onToken(auth);
         } catch (err) {
           if (active.current === flow) cancel(err.message);
         }
@@ -154,9 +227,18 @@ export function OAuthTool({ onToken }) {
           />
         </label>
       </div>
+      <label className="oauthAuto">
+        <input
+          name="automatic"
+          type="checkbox"
+          disabled={pending}
+          defaultChecked
+        />
+        Auto-refresh token before sending
+      </label>
       <p>
-        Use a trusted provider. Relay keeps the access token in memory for this
-        request until reload. Refresh tokens are discarded.
+        Relay keeps tokens in memory for this request until reload. Auto-refresh
+        requires a refresh token and an expiry from the provider.
       </p>
       {error && <p role="alert">{error}</p>}
       {status && <p aria-live="polite">{status}</p>}

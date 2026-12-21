@@ -70,7 +70,7 @@ export function callbackCode(event, origin, state) {
     throw Error("No authorization code was returned.");
   return event.data.code;
 }
-export async function exchangeCode(flow, code, verifier, signal) {
+async function exchange(flow, code, verifier, signal) {
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     client_id: flow.client,
@@ -78,9 +78,13 @@ export async function exchangeCode(flow, code, verifier, signal) {
     redirect_uri: flow.redirect,
     code_verifier: verifier,
   });
+  return requestToken(flow.token, body, signal);
+}
+
+async function requestToken(url, body, signal) {
   let response;
   try {
-    response = await fetch(flow.token, {
+    response = await fetch(url, {
       method: "POST",
       body,
       signal,
@@ -91,6 +95,7 @@ export async function exchangeCode(flow, code, verifier, signal) {
       headers: { Accept: "application/json" },
     });
   } catch {
+    signal?.throwIfAborted();
     throw Error(
       "Token endpoint unreachable. Check HTTPS and browser CORS settings.",
     );
@@ -110,5 +115,90 @@ export async function exchangeCode(flow, code, verifier, signal) {
     throw Error("The provider did not return a valid access token.");
   if (data.token_type && !/^bearer$/i.test(data.token_type))
     throw Error("Only Bearer access tokens are supported.");
-  return data.access_token;
+  return data;
+}
+
+export async function exchangeCode(flow, code, verifier, signal) {
+  return (await exchange(flow, code, verifier, signal)).access_token;
+}
+
+// A grant is owned by one request's in-memory policy. Copies, exports and
+// reloads receive only the policy, never a handle that can recover the grant.
+const grants = new WeakMap();
+function acceptTokens(grant, data) {
+  const seconds = Number(data.expires_in);
+  const lifetime =
+    Number.isFinite(seconds) &&
+    seconds >= 0 &&
+    data.expires_in != null &&
+    data.expires_in !== ""
+      ? Math.min(seconds, 315360000) * 1000
+      : null;
+  grant.expires = lifetime === null ? null : Date.now() + lifetime;
+  grant.renewAt =
+    lifetime === null ? null : grant.expires - Math.min(30000, lifetime / 10);
+  grant.token = data.access_token;
+  if (typeof data.refresh_token === "string" && data.refresh_token.trim())
+    grant.refresh = data.refresh_token;
+}
+
+export async function exchangeGrant(flow, code, verifier, signal, auto = true) {
+  const data = await exchange(flow, code, verifier, signal);
+  const auth = { type: "oauth2" };
+  const grant = { client: flow.client, endpoint: flow.token, auto };
+  acceptTokens(grant, data);
+  grants.set(auth, grant);
+  return auth;
+}
+
+export function grantStatus(auth) {
+  const grant = grants.get(auth);
+  if (!grant) return null;
+  return {
+    expires: grant.expires,
+    auto: grant.auto,
+    refreshable: Boolean(grant.refresh),
+  };
+}
+export function setGrantAuto(auth, auto) {
+  const grant = grants.get(auth);
+  if (grant) grant.auto = auto;
+}
+export async function refreshGrant(auth, signal) {
+  const grant = grants.get(auth);
+  if (!grant?.refresh) throw Error("Authorize again to get a new token.");
+  signal?.throwIfAborted();
+  // Deduplicate refreshes. A rotating token may only be used once.
+  if (!grant.pending) {
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: grant.client,
+      refresh_token: grant.refresh,
+    });
+    grant.pending = requestToken(grant.endpoint, body, signal)
+      .then((data) => acceptTokens(grant, data))
+      .finally(() => {
+        delete grant.pending;
+      });
+  }
+  await grant.pending;
+  signal?.throwIfAborted();
+}
+export async function grantToken(auth, signal) {
+  const grant = grants.get(auth);
+  if (!grant) throw Error("Authorize this request with OAuth 2.0.");
+  if (grant.pending) await grant.pending;
+  else if (
+    grant.auto &&
+    grant.refresh &&
+    grant.renewAt !== null &&
+    Date.now() >= grant.renewAt
+  )
+    await refreshGrant(auth, signal);
+  if (grant.expires !== null && Date.now() >= grant.expires)
+    throw Error(
+      "Your access token has expired. Refresh it or authorize again.",
+    );
+  signal?.throwIfAborted();
+  return grant.token;
 }

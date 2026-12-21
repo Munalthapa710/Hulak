@@ -58,3 +58,32 @@
 .relay-events small {
   font-weight: 600;
 }
+.oauthGrant,
+.auth-fields .oauthGrant label,
+.relay-protocol label.oauthAuto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.oauthGrant {
+  grid-column: 2 / -1;
+  row-gap: 10px;
+  font-size: 12px;
+}
+.auth-fields .oauthGrant button {
+  width: auto;
+  padding: 4px 10px;
+}
+.auth-fields .oauthGrant input,
+.relay-protocol .oauthAuto input {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+@media (max-width: 700px) {
+  .oauthGrant {
+    grid-column: 1 / -1;
+  }
+}

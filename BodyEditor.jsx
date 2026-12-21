@@ -10,7 +10,6 @@ import React, {
 import {
   FileUp,
   Trash2,
-  Braces,
   X,
   Plus,
   Search,
@@ -28,6 +27,8 @@ import {
   breakBodyLine,
 } from "./raw-editor.js";
 import { bodyModes, fieldRows, graphFields, rawTypes } from "./body.js";
+import { EditorMenu } from "./EditorMenus.jsx";
+import { schemaValues } from "./schema-values.js";
 import "./body.css";
 import { headerRows, editHeaders, editHeaderText } from "./request-fields.js";
 
@@ -675,13 +676,16 @@ function formatXML(source, indentUnit) {
   );
 }
 
-function SchemaCheck({ body, schema, setSchema }) {
+function SchemaCheck({ body, schema, setSchema, variables }) {
   const [message, report] = useState("");
   const job = useRef(null);
+  const [resolve, setResolve] = useState(true);
+  const resolved = schemaValues(variables);
+  const signature = resolve ? JSON.stringify(resolved) : "";
   useEffect(() => {
     report("");
     return () => job.current?.();
-  }, [schema, body]);
+  }, [schema, body, resolve, signature]);
   function validate() {
     job.current?.();
     const worker = new Worker(
@@ -701,13 +705,20 @@ function SchemaCheck({ body, schema, setSchema }) {
     worker.onmessage = (e) => finish(e.data);
     worker.onerror = () => finish("Unable to run the schema validator.");
     report("Checking…");
-    worker.postMessage({ body, schema });
+    worker.postMessage({ body, schema, values: resolve ? resolved : null });
   }
   return (
     <div className="bodySchema">
       <div>
         <strong>JSON Schema · draft 7</strong>
-        <small>Session only · checks the unexpanded body</small>
+        <label title="Resolve ordinary variables and generate sample dynamic data. Scripts and private values are excluded.">
+          <input
+            type="checkbox"
+            checked={resolve}
+            onChange={(e) => setResolve(e.target.checked)}
+          />
+          Resolve variables
+        </label>
         <button onClick={validate} disabled={!schema.trim()}>
           Validate body
         </button>
@@ -733,6 +744,7 @@ function RequestBody({
   setFiles,
   schema = "",
   setSchema,
+  variables,
 }) {
   const [schemaOpen, showSchema] = useState(false);
   const editor = useRef(null);
@@ -865,32 +877,35 @@ function RequestBody({
               : ""}
         </small>
         {raw && (
-          <button
-            className="bodyFindButton"
-            title="Find (Ctrl+F)"
-            aria-label="Search request body"
-            onClick={() => editor.current?.open()}
-          >
-            <Search />
-          </button>
-        )}
-        {raw && !view && (
-          <select
-            className="bodyIndent"
-            title="Indentation"
-            aria-label="Body indentation"
-            value={indent}
-            onChange={(e) => {
-              setIndent(e.target.value);
-              try {
-                localStorage.setItem("relay.bodyIndent", e.target.value);
-              } catch {}
-            }}
-          >
-            <option value="  ">2 spaces</option>
-            <option value="    ">4 spaces</option>
-            <option value={"\t"}>Tabs</option>
-          </select>
+          <EditorMenu label="Body editor options" className="bodyMenu">
+            <button
+              aria-label="Search request body"
+              onClick={() => editor.current?.open()}
+            >
+              <Search /> Find <kbd>Ctrl F</kbd>
+            </button>
+            {!view && (
+              <label>
+                Indentation
+                <select
+                  className="bodyIndent"
+                  aria-label="Body indentation"
+                  value={indent}
+                  onChange={(e) => {
+                    setIndent(e.target.value);
+                    try {
+                      localStorage.setItem("relay.bodyIndent", e.target.value);
+                    } catch {}
+                    e.target.closest("[popover]").hidePopover();
+                  }}
+                >
+                  <option value="  ">2 spaces</option>
+                  <option value="    ">4 spaces</option>
+                  <option value={"\t"}>Tabs</option>
+                </select>
+              </label>
+            )}
+          </EditorMenu>
         )}
         {mode === "json" && (
           <button
@@ -908,7 +923,6 @@ function RequestBody({
             disabled={!r.body}
             title="Beautify (Ctrl+Alt+B)"
           >
-            <Braces />
             Beautify
           </button>
         )}
@@ -921,7 +935,12 @@ function RequestBody({
       </div>
       {error && <p role="alert">{error}</p>}
       {schemaOpen && mode === "json" && (
-        <SchemaCheck body={r.body} schema={schema} setSchema={setSchema} />
+        <SchemaCheck
+          body={r.body}
+          schema={schema}
+          setSchema={setSchema}
+          variables={variables}
+        />
       )}
       {mode === "none" ? (
         <p>No body will be sent.</p>

@@ -403,6 +403,140 @@ import {
 import { readResponse } from "./response-data.js";
 import { codeSample } from "./code-samples.js";
 import { importCollection } from "./core.js";
+import { attachExamples } from "./core.js";
+test("collection metadata, examples and inherited scripts export at their original scopes", () => {
+  const event = (s) => [{ listen: "test", script: { exec: [s] } }];
+  const source = {
+    info: {
+      name: "API",
+      _postman_id: "fixture",
+      description: { content: "Workspace details" },
+    },
+    event: event("root()"),
+    item: [
+      {
+        name: "Folder",
+        description: "subtree",
+        event: event("folder()"),
+        item: [
+          {
+            name: "GET",
+            event: event("item()"),
+            request: { method: "GET", url: "https://example.org/echo" },
+            response: [
+              {
+                name: "success",
+                status: "OK",
+                code: 200,
+                body: '{"ok":true}',
+                header: [
+                  { key: "Set-Cookie", value: "private" },
+                  { key: "Content-Type", value: "application/json" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const { items, layout, policies, examples } = importCollection(source);
+  const exported = attachExamples(
+    exportCollection(items, layout[0], policies),
+    examples,
+  );
+  assert.equal(exported.info._postman_id, "fixture");
+  assert.equal(exported.info.description, "Workspace details");
+  assert.equal(exported.item[0].description, "subtree");
+  assert.deepEqual(exported.event[0].script.exec, ["root()"]);
+  assert.deepEqual(exported.item[0].event[0].script.exec, ["folder()"]);
+  assert.deepEqual(exported.item[0].item[0].event[0].script.exec, ["item()"]);
+  assert.equal(exported.item[0].item[0].response[0].name, "success");
+  assert.equal(JSON.stringify(exported).includes("private"), false);
+  assert.equal(
+    importCollection(exported).items[0].postScript,
+    items[0].postScript,
+  );
+  items[0].postScript = "changed()";
+  const edited = exportCollection(items, layout[0], policies);
+  assert.equal(edited.event, undefined);
+  assert.equal(importCollection(edited).items[0].postScript, "changed()");
+});
+test("Newman parity for duplicate enabled headers and form byte encoding survives export", () => {
+  const source = {
+    info: { name: "Echo" },
+    item: [
+      {
+        name: "Post",
+        request: {
+          method: "POST",
+          url: "https://example.org/echo",
+          header: [
+            { key: "X-Demo", value: "first" },
+            { key: "X-Demo", value: "skip", disabled: true },
+            { key: "X-Demo", value: "second" },
+          ],
+          body: {
+            mode: "urlencoded",
+            urlencoded: [
+              { key: "name", value: "a b" },
+              { key: "name", value: "a+b" },
+            ],
+          },
+        },
+      },
+    ],
+  };
+  const original = importCollection(source);
+  for (const doc of [
+    original,
+    importCollection(
+      exportCollection(original.items, original.layout[0], original.policies),
+    ),
+  ]) {
+    const [, opts] = build(doc.items[0], {});
+    assert.equal(opts.headers.get("x-demo"), "first, second");
+    assert.equal(opts.body, "name=a%20b&name=a%2Bb");
+  }
+  assert.throws(
+    () =>
+      build(
+        { ...original.items[0], headers: "X: {{x}}" },
+        { x: "a\nX-Test: b" },
+      ),
+    /header/i,
+  );
+});
+test("tab saves isolate drafts, preserve unsaved siblings and create only the necessary folder chain", () => {
+  const a = make("first"),
+    b = make("second"),
+    c = make("third");
+  const base = treeFixture.organize([a, b]);
+  const current = treeFixture.organize(
+    [{ ...a, name: "edited" }, { ...b, url: "draft" }, c],
+    base.layout,
+  );
+  const one = treeFixture.tabSnapshot(base, current, current.items[0]);
+  assert.deepEqual(one.items, [current.items[0], b]);
+  const firstSave = treeFixture.tabSnapshot(
+    treeFixture.organize([]),
+    current,
+    c,
+  );
+  assert.deepEqual(firstSave.items, [c]);
+  assert.deepEqual(firstSave.layout[0].children, [c.id]);
+  assert.equal(firstSave.layout[0].id, base.layout[0].id);
+});
+test("Send and Download permits larger bodies while Vault keeps the preview cap", async () => {
+  const bytes = new Uint8Array(2000001);
+  const result = await readResponse(new Response(bytes), false, (s) => s, true);
+  assert.equal(result.downloadOnly, true);
+  assert.equal(result.file.size, bytes.length);
+  await assert.rejects(
+    readResponse(new Response(bytes), true, (s) => s, true),
+    /2 MB/,
+  );
+});
 import {
   organize,
   entries,

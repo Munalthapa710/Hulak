@@ -148,6 +148,29 @@ test("Synthetic dynamic values expand in request templates with predictable form
   const now = Date.now();
   assert.ok(Date.parse(expand("{{$randomDateFuture}}", {})) >= now);
 });
+test("all 118 documented dynamic names include safe synthetic sample formats", () => {
+  assert.equal(Object.keys(dynamic).length, 118);
+  const value = (name) => expand("{{$random" + name + "}}", {});
+  assert.match(value("Password"), /^[a-zA-Z0-9]{15}$/);
+  assert.match(value("BankAccount"), /^\d{8}$/);
+  assert.match(value("BankAccountBic"), /^[A-Z]{6}[A-Z0-9]{2}$/);
+  assert.match(value("BankAccountIban"), /^GB00[A-Z]{4}\d{14}$/);
+  assert.match(value("CreditCardMask"), /^\d{4}$/);
+  assert.match(value("Bitcoin"), /^[13][a-km-zA-HJ-NP-Z1-9]{33}$/);
+  assert.match(value("Ingverb"), /ing$/);
+  assert.equal(value("CatchPhrase").split(" ").length, 3);
+  assert.equal(value("Bs").split(" ").length, 3);
+  assert.match(value("UserAgent"), /^Mozilla\/5\.0/);
+  assert.match(
+    decodeURIComponent(value("ImageDataUri")),
+    /^data:image\/svg\+xml[^,]*,<svg .*<\/svg>$/,
+  );
+  for (const key of Object.keys(dynamic).filter((key) =>
+    /Image(?:Url)?$/.test(key),
+  )) {
+    assert.equal(new URL(dynamic[key]()).hostname, "images.example.org");
+  }
+});
 test("Postman collection variables and redacted cURL", () => {
   const r = make("List", "C", "GET", "{{baseurl}}");
   const list = importedRows(

@@ -7,6 +7,13 @@ import moment from "moment";
 import * as uuid from "uuid";
 import Papa from "papaparse";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
+import * as buffer from "buffer";
+import events from "events";
+import path from "path-browserify";
+import querystring from "querystring-es3";
+import semver from "semver";
+import * as yaml from "yaml";
+import * as fastXml from "fast-xml-parser";
 
 function csv(text, opts = {}) {
   const header = opts.columns === true;
@@ -71,11 +78,46 @@ const packages = new Map([
   ["moment", moment],
   ["uuid", uuid],
   ["papaparse", Papa],
+  ["csv-parse/sync", { parse: csv }],
   ["csv-parse/lib/sync", csv],
   ["xml2js", xml2js],
+  ["yaml", yaml],
+  ["semver", semver],
+  ["fast-xml-parser", fastXml],
+  ["buffer", buffer],
+  ["events", events],
+  ["path", path],
+  ["path-browserify", path],
+  ["querystring", querystring],
+  ["querystring-es3", querystring],
+  ["url", { URL, URLSearchParams }],
+  ["timers", { setTimeout, clearTimeout, setInterval, clearInterval }],
+  ["atob", (value) => buffer.Buffer.from(value, "base64").toString("latin1")],
+  ["btoa", (value) => buffer.Buffer.from(value, "latin1").toString("base64")],
 ]);
 function bundled(name) {
-  const key = String(name).replace(/^npm:/, "");
+  const specifier = String(name).replace(/^(?:npm|node):/, "");
+  const at = specifier.lastIndexOf("@");
+  const key = at > 0 ? specifier.slice(0, at) : specifier;
+  const version =
+    typeof RELAY_PACKAGE_VERSIONS === "object" &&
+    Object.hasOwn(RELAY_PACKAGE_VERSIONS, key)
+      ? RELAY_PACKAGE_VERSIONS[key]
+      : undefined;
+  if (at > 0 && packages.has(key)) {
+    const range = specifier.slice(at + 1);
+    if (
+      !version ||
+      !range ||
+      range.length > 64 ||
+      !semver.satisfies(version, range)
+    )
+      throw Error(
+        "Package version unavailable. Bundled " +
+          key +
+          (version ? "@" + version : " compatibility API"),
+      );
+  }
   if (packages.has(key)) return packages.get(key);
   throw Error(
     "Package unavailable in the offline sandbox: " + String(name).slice(0, 80),
@@ -113,11 +155,50 @@ function scope(initial, changes, readonly = false) {
     unset: (k) => set(k, undefined),
     clear: () => Object.keys(bag).forEach((k) => set(k, undefined)),
   };
-  api.replaceIn = (value) =>
-    String(value).replace(
-      /\{\{\s*([-$a-zA-Z0-9_.]+)\s*\}\}/g,
-      (all, k) => api.get(k) ?? dynamic(k) ?? all,
-    );
+  api.replaceIn = (value) => {
+    let remaining = 2048;
+    function expand(input, stack) {
+      return String(input).replace(
+        /\{\{\s*([-$a-zA-Z0-9_.]+)\s*\}\}/g,
+        (all, k) => {
+          if (--remaining < 0) throw Error("Too many substitutions");
+          if (stack.includes(k) || stack.length >= 12) return all;
+          const resolved = api.get(k);
+          return resolved == null
+            ? (dynamic(k) ?? all)
+            : expand(resolved, [...stack, k]);
+        },
+      );
+    }
+    return expand(value, []);
+  };
+  return api;
+}
+function rowView(list, same) {
+  const api = {
+    all: () => list.map((x) => ({ ...x })),
+    get: (k) => list.find((x) => same(x.key, k))?.value,
+    has: (k) => list.some((x) => same(x.key, k)),
+    each: (fn) => api.all().forEach(fn),
+    map: (fn) => api.all().map(fn),
+    filter: (fn) => api.all().filter(fn),
+    find: (fn) => api.all().find(fn),
+    reduce: (fn, ...args) => api.all().reduce(fn, ...args),
+    idx: (i) => api.all()[i],
+    one: (k) => api.all().find((x) => same(x.key, k)),
+    toJSON: () => api.all(),
+    toObject: (options = {}) => {
+      const out = dict();
+      for (const { key, value, disabled } of list) {
+        if (disabled && options.excludeDisabled) continue;
+        const name = options.ignoreCase ? key.toLowerCase() : key;
+        if (options.multiValue) (out[name] ??= []).push(value);
+        else out[name] = value;
+      }
+      return { ...out };
+    },
+    count: () => list.length,
+  };
   return api;
 }
 function headerList(input, mutable) {
@@ -146,19 +227,8 @@ function headerList(input, mutable) {
     for (const [key, value] of Object.entries(input || {})) add({ key, value });
   const same = (k, name) => k.toLowerCase() === String(name).toLowerCase();
   const api = {
-    all: () => list.map((x) => ({ ...x })),
-    get: (k) => list.find((x) => same(x.key, k))?.value,
-    has: (k) => list.some((x) => same(x.key, k)),
-    each: (fn) => api.all().forEach(fn),
-    map: (fn) => api.all().map(fn),
-    filter: (fn) => api.all().filter(fn),
-    find: (fn) => api.all().find(fn),
-    idx: (i) => api.all()[i],
-    one: (k) => api.all().find((x) => same(x.key, k)),
-    toJSON: () => api.all(),
+    ...rowView(list, same),
     toString: () => list.map((x) => x.key + ": " + x.value).join("\r\n"),
-    toObject: () => Object.fromEntries(list.map((x) => [x.key, x.value])),
-    count: () => list.length,
   };
   if (mutable) {
     api.remove = (k) => {
@@ -191,14 +261,8 @@ function urlView(input) {
     value,
   }));
   const query = {
-    get: (k) => entries.find((x) => x.key === k)?.value,
-    has: (k) => entries.some((x) => x.key === k),
-    all: () => entries.map((x) => ({ ...x })),
-    each: (fn) => query.all().forEach(fn),
-    count: () => entries.length,
-    toObject: () => Object.fromEntries(entries.map((x) => [x.key, x.value])),
+    ...rowView(entries, (key, other) => key === other),
     toString: () => search,
-    toJSON: () => query.all(),
   };
   return Object.freeze({
     raw,
@@ -209,6 +273,8 @@ function urlView(input) {
     hash,
     query,
     getHost: () => host,
+    getProtocol: () => protocol,
+    getPort: () => port,
     getRemote: () => authority,
     getPath: () => path || "/",
     getQueryString: () => search,
@@ -218,6 +284,28 @@ function urlView(input) {
     valueOf: () => raw,
   });
 }
+function bodyView(body) {
+  if (!body) return undefined;
+  const { mode } = body;
+  const value = body[mode];
+  const fields = Array.isArray(value)
+    ? rowView(value, (a, b) => a === b)
+    : null;
+  const object = {
+    ...body,
+    ...(fields ? { [mode]: fields } : {}),
+    toJSON: () => structuredClone(body),
+    toString: () =>
+      fields
+        ? new URLSearchParams(
+            value.filter((x) => !x.disabled).map((x) => [x.key, x.value]),
+          ).toString()
+        : mode === "raw"
+          ? body.raw
+          : JSON.stringify(value),
+  };
+  return Object.freeze(object);
+}
 function response(r) {
   if (!r) return undefined;
   const headers = headerList(r.headers, false);
@@ -226,6 +314,8 @@ function response(r) {
     code: r.status,
     status: r.statusText,
     responseTime: r.time,
+    responseSize: encoded.encode(r.raw).length,
+    stream: buffer.Buffer.from(r.raw || ""),
     headers,
     text: () => r.raw,
     json: () => JSON.parse(r.raw),
@@ -261,20 +351,37 @@ function response(r) {
       });
     }
     for (const [label, code] of Object.entries({
+      continue: 100,
+      switchingProtocols: 101,
       ok: 200,
       created: 201,
       accepted: 202,
       noContent: 204,
+      partialContent: 206,
+      movedPermanently: 301,
+      found: 302,
+      seeOther: 303,
+      temporaryRedirect: 307,
+      permanentRedirect: 308,
       badRequest: 400,
       unauthorized: 401,
       forbidden: 403,
       notFound: 404,
+      methodNotAllowed: 405,
+      notAcceptable: 406,
+      requestTimeout: 408,
       conflict: 409,
+      gone: 410,
+      preconditionFailed: 412,
+      payloadTooLarge: 413,
+      unsupportedMediaType: 415,
       notModified: 304,
       unprocessableEntity: 422,
       tooManyRequests: 429,
       badGateway: 502,
       serviceUnavailable: 503,
+      notImplemented: 501,
+      gatewayTimeout: 504,
       internalServerError: 500,
     })) {
       Object.defineProperty(be, label, {
@@ -288,7 +395,11 @@ function response(r) {
     Object.defineProperty(be, "json", { get: checkJson });
     const have = {
       status: (code) =>
-        expect(typeof code === "number" ? r.status : r.statusText).equal(code),
+        code instanceof RegExp
+          ? expect(r.statusText).match(code)
+          : expect(typeof code === "number" ? r.status : r.statusText).equal(
+              code,
+            ),
       header: (k, ...args) =>
         args.length
           ? args[0] instanceof RegExp
@@ -367,6 +478,34 @@ export function create(data, network) {
   vars.has = (k) => Object.hasOwn(vars.toObject(), k);
   const pre = data.eventName === "prerequest";
   const headers = headerList(data.request?.headers, pre);
+  // A callback can register additional tests after the main script returns.
+  // The worker deadline still governs the whole script, including timers.
+  const scheduled = new Map();
+  const timers = {
+    setTimeout(fn, delay, ...args) {
+      if (scheduled.size >= 50) throw Error("Maximum 50 pending timers");
+      let handle;
+      const job = new Promise((resolve, reject) => {
+        handle = setTimeout(() => {
+          scheduled.delete(handle);
+          Promise.resolve()
+            .then(() => fn(...args))
+            .then(resolve, reject);
+        }, delay);
+        scheduled.set(handle, resolve);
+      });
+      pending.push(job);
+      return handle;
+    },
+    clearTimeout(handle) {
+      if (!scheduled.has(handle)) return;
+      clearTimeout(handle);
+      scheduled.get(handle)();
+      scheduled.delete(handle);
+    },
+    setInterval,
+    clearInterval,
+  };
   let activeIndex;
   function dispatch(kind, input, variables, callback) {
     const job = Promise.resolve().then(async () => {
@@ -383,7 +522,7 @@ export function create(data, network) {
             url: input.url.toString(),
             method: input.method,
             header: headers.all(),
-            body: input.body?.raw,
+            body: data.request?.body,
           };
         else if (typeof input.url?.getPath === "function")
           input = { ...input, url: input.url.toString() };
@@ -409,8 +548,9 @@ export function create(data, network) {
   const request = Object.freeze({
     ...data.request,
     url: urlView(data.request?.url),
+    body: bodyView(data.request?.body),
     headers,
-    getHeaders: () => headers.toObject(),
+    getHeaders: headers.toObject,
     getHeader: (k) => headers.get(k),
     ...(pre
       ? {
@@ -446,7 +586,8 @@ export function create(data, network) {
     request,
     response: response(data.response),
     expect: chai.expect,
-    require: bundled,
+    require: (name) =>
+      /^(?:node:)?timers$/.test(name) ? timers : bundled(name),
     sendRequest: (input, callback) =>
       dispatch("sendRequest", input, {}, callback),
     test(name, fn) {
@@ -472,12 +613,14 @@ export function create(data, network) {
       } finally {
         activeIndex = undefined;
       }
+      return pm;
     },
   };
   pm.test.index = () => activeIndex ?? tests.length;
   pm.test.skip = (name) => {
     if (tests.length >= 50) throw Error("Maximum 50 tests");
     tests.push({ name: String(name), pass: true, skipped: true });
+    return pm;
   };
   const stop = Symbol();
   let skip = false,
@@ -490,7 +633,12 @@ export function create(data, network) {
       }
       return dispatch("runRequest", id, options?.variables || {}, callback);
     },
-    location: { current: pm.info.requestName },
+    location: Object.freeze(
+      Object.assign(
+        [...(data.location || [pm.info.requestName].filter(Boolean))],
+        { current: pm.info.requestName },
+      ),
+    ),
     setNextRequest(target) {
       if (
         target !== null &&
@@ -553,6 +701,7 @@ export function create(data, network) {
   };
   return {
     pm,
+    timers,
     legacy,
     postman,
     tests: legacyTests,

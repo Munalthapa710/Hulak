@@ -28,6 +28,10 @@ import { Jump, JsonExplorer, matches } from "./Navigate.jsx";
 import { Wrench } from "lucide-react";
 import { DesktopTool } from "./DesktopTool.jsx";
 import { agentFetch } from "./desktop.js";
+import { tabSnapshot } from "./collections.js";
+import { useLocalHistory } from "./local-history.js";
+import { authorizedFetch } from "./authorization.js";
+import { AgentSession } from "./AgentSession.jsx";
 import { Scripts } from "./Scripts.jsx";
 import {
   runArmedScript,
@@ -64,6 +68,7 @@ import { checkRows } from "./variables.js";
 import { importVariables } from "./variable-files.js";
 import { RequestAssist, VariablePane } from "./RequestAssist.jsx";
 import { BodyEditor } from "./BodyEditor.jsx";
+import { EditorMenu, ResponseActions } from "./EditorMenus.jsx";
 import { UrlEditor } from "./UrlEditor.jsx";
 import { previewValues } from "./url-preview.js";
 import { ScopeEditor } from "./ScopeEditor.jsx";
@@ -94,7 +99,9 @@ import { createRoot } from "react-dom/client";
 import {
   Zap,
   Plus,
-  FolderOpen,
+  Link2,
+  NotebookPen,
+  FlaskConical,
   ChevronRight,
   ChevronDown,
   Search,
@@ -112,7 +119,6 @@ import {
   SlidersHorizontal,
   Check,
   Lock,
-  SquareTerminal,
 } from "lucide-react";
 import {
   parse,
@@ -122,6 +128,7 @@ import {
   toPostman,
   exportCollection,
   importCollection,
+  attachExamples,
 } from "./core";
 import "./style.css";
 import "./workspace.css";
@@ -293,6 +300,13 @@ function App({ user }) {
   const timer = useRef(),
     abort = useRef(),
     file = useRef();
+  const savedDoc = useRef({ ...initial, policies });
+  const localHistory = useLocalHistory(
+    varKey,
+    !shared || !!(version && user),
+    { history, H, snapshots, setSnapshots, examples, Examples },
+    toast,
+  );
   const r = items.find((i) => i.id === active) || items[0],
     view = shared && role === "viewer",
     previous = snapshots.filter(
@@ -329,6 +343,10 @@ function App({ user }) {
             return;
           }
           set(organize(data.doc.items, data.doc.layout));
+          savedDoc.current = {
+            ...organize(data.doc.items, data.doc.layout),
+            policies: savedDoc.current.policies,
+          };
           savedItems.current = data.doc.items;
           publicRows(
             (data.doc.variables || []).map((v) => ({
@@ -339,7 +357,8 @@ function App({ user }) {
           );
           W(data.version);
           R({});
-          setSnapshots([]);
+          if (!localStorage.getItem(varKey + ":remember-history"))
+            setSnapshots([]);
           setFiles({});
         }
         Z("Synced");
@@ -351,6 +370,8 @@ function App({ user }) {
             M("");
             set(organize([]));
             savedItems.current = [];
+            savedDoc.current = organize([]);
+            Examples({});
             H([]);
             setSnapshots([]);
             R({});
@@ -552,10 +573,24 @@ function App({ user }) {
     filterStars(false);
     S("Collections");
   }
+  const activePolicies = policies;
+  async function saveTab() {
+    try {
+      const next = tabSnapshot(
+        savedDoc.current,
+        { items, layout, policies },
+        r,
+      );
+      await save(false, teamRows, next, true);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
   async function save(
     create = false,
     published = teamRows,
     snapshot = { items, layout, policies },
+    single = false,
   ) {
     const { items, layout, policies } = snapshot;
     try {
@@ -608,8 +643,14 @@ function App({ user }) {
           JSON.stringify(savedPolicies(layout, policies)),
         );
       savedItems.current = items;
-      D(false);
-      toast("Workspace saved");
+      savedDoc.current = snapshot;
+      D(
+        single &&
+          (JSON.stringify(doc.items) !== JSON.stringify(items) ||
+            JSON.stringify(doc.layout) !== JSON.stringify(layout) ||
+            JSON.stringify(activePolicies) !== JSON.stringify(policies)),
+      );
+      toast(single ? "Request saved" : "Workspace saved");
       return true;
     } catch (e) {
       toast(e.message);
@@ -642,6 +683,7 @@ function App({ user }) {
         folder,
       );
       ctx.network = { items, signal: controller.signal };
+      ctx.location = [...path.map((p) => p.name), i.name];
       const pre = await runArmedScript(i, "pre", ctx);
       const outgoing = pre.request || i;
       const scriptVars = applyScriptChanges(ctx, pre);
@@ -675,13 +717,47 @@ function App({ user }) {
       )
         return;
       const start = performance.now(),
-        res = await agentFetch(agent, url, {
-          ...opts,
-          redirect: !usesVault && options.redirect ? "follow" : "error",
-          signal: controller.signal,
-        });
-      const firstByte = Math.round(performance.now() - start);
-      const data = await readResponse(res, usesVault, redact);
+        res = await authorizedFetch(
+          url,
+          {
+            ...opts,
+            redirect: !usesVault && options.redirect ? "follow" : "error",
+            signal: controller.signal,
+          },
+          (u, o) =>
+            agentFetch(agent, u, {
+              ...o,
+              disableCookies: i.httpOptions?.disableCookies === true,
+              largeDownload: downloadFile === true && !usesVault,
+            }),
+        );
+      const firstByte =
+        res.timings?.headers ?? Math.round(performance.now() - start);
+      const data = await readResponse(
+        res,
+        usesVault,
+        redact,
+        downloadFile === true,
+      );
+      if (data.downloadOnly) {
+        downloadResponse(data);
+        R((prev) => ({
+          ...prev,
+          [i.id]: {
+            ...data,
+            file: undefined,
+            mime: "text/plain",
+            body: data.raw,
+            time: Math.round(performance.now() - start),
+            status: res.status + " " + res.statusText,
+            ok: res.ok,
+            headers: "",
+            test: "Download only",
+            pass: false,
+          },
+        }));
+        return;
+      }
       const { raw } = data;
       const time = Math.round(performance.now() - start);
       const safeHeaders = new Headers(
@@ -728,9 +804,18 @@ function App({ user }) {
       }
       const snapshot = {
         ...data,
+        sessionOnly:
+          usesVault ||
+          !!agent ||
+          hasAuthorization(auth) ||
+          headerRows(outgoing).some((h) => h.enabled && sensitive(h.key)) ||
+          rows.some(
+            (row) => row.private && JSON.stringify(i).includes(row.key),
+          ),
         visualization:
           after.visualization == null ? undefined : redact(after.visualization),
         firstByte,
+        timings: res.timings,
         body,
         time,
         status: res.status + " " + res.statusText,
@@ -765,6 +850,7 @@ function App({ user }) {
             time,
             status: res.status,
             template: i,
+            sessionOnly: snapshot.sessionOnly,
           },
           ...prev,
         ].slice(0, 50),
@@ -772,6 +858,8 @@ function App({ user }) {
       return {
         pass: outcome.pass,
         next: after.next === undefined ? pre.next : after.next,
+        hasResponse: true,
+        visualization: !!snapshot.visualization,
         time,
         failedTests: outcome.summary
           .split("\n")
@@ -846,6 +934,17 @@ function App({ user }) {
       const documentData = single
         ? exportCollection(exported, selectedRoot, portable)
         : toPostman(items, layout, portable);
+      if (
+        exported.some(
+          (item) =>
+            Object.hasOwn(examples, item.id) &&
+            examples[item.id].some((x) => !x.sessionOnly && !x.hex),
+        ) &&
+        (await confirmDialog(
+          "Include saved text examples in this file? Response bodies can contain private data. Cancel to export without examples.",
+        ))
+      )
+        attachExamples(documentData, examples);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
         new Blob([JSON.stringify(documentData, null, 2)], {
@@ -911,6 +1010,8 @@ function App({ user }) {
         );
       }
       update([...items, ...list], [...layout, ...imported.layout]);
+      if (imported.examples)
+        Examples((prev) => ({ ...prev, ...imported.examples }));
       if (list.length) open(list[0]);
       S("Collections");
       F("");
@@ -1296,7 +1397,11 @@ function App({ user }) {
       ...prev,
       [r.id]: [...(prev[r.id] || []), { ...result, name: name.trim() }],
     }));
-    toast("Example saved for this session.");
+    toast(
+      localHistory.remember && !result.sessionOnly
+        ? "Example saved on this device."
+        : "Example saved for this session.",
+    );
   }
   return (
     <>
@@ -1376,10 +1481,6 @@ function App({ user }) {
             Sign up
           </button>
         )}
-        <button className="share" onClick={() => M("Share")}>
-          <Users />
-          Share
-        </button>
       </header>
       <main className={hiddenSidebar ? "sidebarHidden" : ""}>
         <ActivityRail
@@ -1481,6 +1582,16 @@ function App({ user }) {
             )}
           </div>
           <div className="tree">
+            {section === "History" && localHistory.ready && (
+              <label className="row" style={{ padding: "8px 12px", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={localHistory.remember}
+                  onChange={localHistory.toggle}
+                />
+                Keep history and examples on this device
+              </label>
+            )}
             {section === "Local files" ? (
               <LocalFiles
                 items={items}
@@ -1655,7 +1766,9 @@ function App({ user }) {
             </div>
           </div>
           <div className="crumb">
-            <FolderOpen />
+            <span className="httpGlyph" aria-hidden="true">
+              HTTP
+            </span>
             <button
               className="locationButton"
               title={currentPath.map((p) => p.name).join(" / ")}
@@ -1663,8 +1776,7 @@ function App({ user }) {
               disabled={view || saving}
               onClick={() => M("Move or copy request")}
             >
-              <span>{currentPath.map((p) => p.name).join(" / ")}</span>
-              {!view && <ChevronDown />}
+              <span>{currentPath.map((p) => p.name).join("  ›  ")}</span>
             </button>
             {currentFolder && (
               <button
@@ -1697,40 +1809,109 @@ function App({ user }) {
                 }
               </button>
             )}
-            {dirty && <small>Unsaved</small>}
             {view ? (
               "View only"
             ) : (
-              <>
+              <div className="requestSave">
                 <button
-                  title="Delete request"
-                  disabled={items.length === 1}
-                  onClick={async () => {
-                    if (await confirmDialog("Remove this request?"))
-                      update(items.filter((i) => i !== r));
-                  }}
-                >
-                  <Trash2 />
-                </button>
-                <button
+                  aria-label="Save"
                   className="outline"
                   disabled={saving}
+                  title="Save workspace (Ctrl+S)"
                   onClick={() => save()}
                 >
                   <Save />
-                  Save
+                  <span>Save</span>
                 </button>
-                <button
+                <EditorMenu
+                  label="Save options"
+                  icon={<ChevronDown />}
                   className="saveAsShortcut"
-                  aria-label="Save request as"
-                  title="Save as… (Ctrl+Shift+S)"
                   disabled={saving}
-                  onClick={() => M("Save request as")}
                 >
-                  <ChevronDown />
-                </button>
-              </>
+                  <button onClick={() => saveTab()}>
+                    <Save /> Save current tab
+                  </button>
+                  <button
+                    onClick={() => M("Save request as")}
+                    aria-label="Save request as"
+                  >
+                    <CopyPlus /> Save as… <kbd>Ctrl Shift S</kbd>
+                  </button>
+                </EditorMenu>
+              </div>
             )}
+            <EditorMenu label="Request actions">
+              <button
+                onClick={() => {
+                  expandPane(false);
+                  T("Tests");
+                }}
+              >
+                <FlaskConical /> Tests
+              </button>
+              <button
+                onClick={() => {
+                  expandPane(false);
+                  T("Notes");
+                }}
+              >
+                <NotebookPen /> Notes
+              </button>
+              <button onClick={() => M("Request settings")}>
+                <SlidersHorizontal /> Request settings
+              </button>
+              <hr />
+              <References
+                folder={inherited.folder}
+                r={r}
+                pathParams={pathParams}
+                rows={rows}
+                env={env}
+                open={() => M("Variables")}
+              />
+              <button onClick={() => M("cURL")}>
+                <CodeXml /> cURL
+              </button>
+              <button disabled={busy} onClick={() => M("Collection runner")}>
+                <Play /> Run collection
+              </button>
+              {!view && (
+                <>
+                  <hr />
+                  <button
+                    disabled={saving || items.length === 1}
+                    className="dangerAction"
+                    onClick={async () => {
+                      if (await confirmDialog("Remove this request?"))
+                        update(items.filter((i) => i !== r));
+                    }}
+                  >
+                    <Trash2 /> Delete request
+                  </button>
+                </>
+              )}
+            </EditorMenu>
+            <div className="requestShare">
+              <button onClick={() => M("Share")}>Share</button>
+              <button
+                title={
+                  shared && !key
+                    ? "Copy workspace link"
+                    : "Share workspace link"
+                }
+                aria-label={
+                  shared && !key
+                    ? "Copy workspace link"
+                    : "Share workspace link"
+                }
+                onClick={() =>
+                  shared && !key ? copy(root + "/#team/" + id) : M("Share")
+                }
+              >
+                <Link2 />
+              </button>
+            </div>
           </div>
           <div className="bar">
             <div className="url">
@@ -1838,9 +2019,8 @@ function App({ user }) {
               "Headers",
               "Body",
               "Scripts",
-              "Tests",
-              "Notes",
               "Settings",
+              ...(["Tests", "Notes"].includes(tab) ? [tab] : []),
             ].map((s) => (
               <button
                 key={s}
@@ -1865,28 +2045,7 @@ function App({ user }) {
                 )}
               </button>
             ))}
-            <button
-              title="Request settings, examples and log"
-              aria-label="Request settings"
-              onClick={() => M("Request settings")}
-            >
-              <SlidersHorizontal />
-            </button>
             <div className="tools">
-              <References
-                folder={inherited.folder}
-                r={r}
-                pathParams={pathParams}
-                rows={rows}
-                env={env}
-                open={() => M("Variables")}
-              />
-              <button onClick={() => M("cURL")}>
-                <CodeXml /> cURL
-              </button>
-              <button disabled={busy} onClick={() => M("Collection runner")}>
-                <Play /> Run collection
-              </button>
               <button
                 className="sampleCookies"
                 onClick={() => M("Cookies")}
@@ -1904,6 +2063,7 @@ function App({ user }) {
               <Params key={r.id} {...{ r, view, change, pathParams }} />
             ) : ["Body", "Headers"].includes(tab) ? (
               <BodyEditor
+                variables={variableContext}
                 schema={schemas[r.id]}
                 setSchema={(value) =>
                   setSchemas((prev) => ({ ...prev, [r.id]: value }))
@@ -1993,15 +2153,12 @@ function App({ user }) {
           {!expanded && (
             <PaneDivider height={editorHeight} resize={resizeEditor} />
           )}
-          <div className="response">
+          <div className="response" key={r.id} data-request={r.id}>
             <div className="row">
-              <strong>
-                <SquareTerminal />
-                Response
-              </strong>
+              <strong>Response</strong>
               <label
                 className="responseHistory"
-                title="Recent responses for this request in this session"
+                title="Recent responses for this request"
               >
                 <History />
                 <select
@@ -2030,7 +2187,7 @@ function App({ user }) {
                     {result.status}
                   </small>
                   <ResponseMetrics result={result} />
-                  {!result.mock && (
+                  {!result.mock && !result.downloadOnly && (
                     <button
                       className="saveExample"
                       aria-label="Save as example"
@@ -2046,6 +2203,7 @@ function App({ user }) {
               <button
                 title="Clear response"
                 aria-label="Clear response"
+                hidden={!result}
                 disabled={!result || busy}
                 onClick={() => {
                   selectPast("");
@@ -2064,13 +2222,24 @@ function App({ user }) {
               >
                 <Eraser />
               </button>
-              <button
-                title={expanded ? "Restore editor" : "Expand response"}
-                aria-label={expanded ? "Restore editor" : "Expand response"}
-                onClick={() => expandPane(!expanded)}
-              >
-                {expanded ? <Minimize2 /> : <Maximize2 />}
-              </button>
+              {result || expanded ? (
+                <button
+                  title={expanded ? "Restore editor" : "Expand response"}
+                  aria-label={expanded ? "Restore editor" : "Expand response"}
+                  onClick={() => expandPane(!expanded)}
+                >
+                  {expanded ? <Minimize2 /> : <Maximize2 />}
+                </button>
+              ) : (
+                <EditorMenu label="Response options">
+                  <button onClick={() => expandPane(true)}>
+                    <Maximize2 /> Expand response
+                  </button>
+                  <button onClick={() => M("Request settings")}>
+                    <History /> Examples and log
+                  </button>
+                </EditorMenu>
+              )}
             </div>
             <div className="tabs">
               {[
@@ -2132,27 +2301,16 @@ function App({ user }) {
               </div>
             )}
             {!result && !busy ? (
-              <div className="responseStart">
-                <button onClick={() => send(r)}>
-                  <Play /> Send a request to inspect the response.
-                </button>
-                <button
-                  onClick={() => {
-                    expandPane(false);
-                    T("Tests");
-                  }}
-                >
-                  <VarIcon /> Write tests
-                </button>
-                <button
-                  onClick={() => {
-                    expandPane(false);
-                    T("Scripts");
-                  }}
-                >
-                  <CodeXml /> Write a script
-                </button>
-              </div>
+              <ResponseActions
+                send={() => send(r)}
+                inspect={(data) =>
+                  O(data.visualization ? "Visualize" : "Preview")
+                }
+                writeTests={() => {
+                  expandPane(false);
+                  T("Tests");
+                }}
+              />
             ) : output === "Compare" &&
               previous.length &&
               responses[r.id] &&
@@ -2424,6 +2582,7 @@ function App({ user }) {
               <React.Suspense fallback={<p>Loading schema editor…</p>}>
                 <GraphStudio
                   r={r}
+                  values={values(rows, r.group, env)}
                   result={result}
                   view={view || saving}
                   add={(item) => {
@@ -2482,8 +2641,8 @@ function App({ user }) {
               <DesktopTool {...{ agent, setAgent }} />
             ) : modal === "OAuth 2.0" ? (
               <OAuthTool
-                onToken={(token) => {
-                  configure(r.id, { auth: { type: "bearer", token } });
+                onToken={(auth) => {
+                  configure(r.id, { auth });
                   T("Auth");
                   M("");
                   toast("Bearer token applied for this session");
@@ -2520,7 +2679,13 @@ function App({ user }) {
             ) : modal === "API monitor" ? (
               <Monitor {...{ monitor, r }} />
             ) : modal === "Cookies" ? (
-              <SampleCookies />
+              <>
+                <AgentSession
+                  agent={agent}
+                  connect={() => M("Desktop Agent")}
+                />
+                <SampleCookies />
+              </>
             ) : modal === "Request settings" ? (
               <Options
                 settings={requestSettings(r, settings)}
