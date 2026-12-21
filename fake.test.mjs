@@ -32,5 +32,20 @@ mock.module("nodemailer", {
     createTransport: () => ({ sendMail: async (msg) => outbox.push(msg) }),
   },
 });
-export const { default: auth } = await import("./api/auth.js");
+// The deployed handler schedules email after returning the HTTP response.
+// Wait for the simulated runtime's work before reading the mock mailbox.
+const scheduled = new Set();
+mock.module("@vercel/functions", {
+  namedExports: {
+    waitUntil(task) {
+      scheduled.add(task);
+      task.finally(() => scheduled.delete(task));
+    },
+  },
+});
+const { default: authHandler } = await import("./api/auth.js");
+export async function auth(req, res) {
+  await authHandler(req, res);
+  await Promise.all([...scheduled]);
+}
 export const { default: team } = await import("./api/team.js");

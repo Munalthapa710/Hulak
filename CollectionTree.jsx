@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -269,8 +269,14 @@ export function CollectionTree({
     for (const e of nodes)
       if (visible.has(e.id)) for (const p of e.parents) visible.add(p.id);
 
+  // Restore focus during the same commit as the tree change. A deferred
+  // animation frame could steal focus from the next keyboard action.
+  const [focusTarget, requestFocus] = useState(null);
+  useLayoutEffect(() => {
+    if (focusTarget) rowRefs.current.get(focusTarget.id)?.focus();
+  }, [focusTarget]);
   function focus(id) {
-    requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
+    if (id) requestFocus({ id });
   }
   function contextAt(e, event) {
     if (readOnly && searching && e.parent && e.node.children) return;
