@@ -13,6 +13,7 @@
   <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak.Setup.1.0.0.exe">Download for Windows (.exe)</a> ·
   <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak-1.0.0-universal.dmg">macOS (.dmg)</a> ·
   <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak-1.0.0.AppImage">Linux (.AppImage)</a> ·
+  <a href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/relay-api-workspace_1.0.0_amd64.deb">Debian/Ubuntu (.deb)</a> ·
   <a href="GUIDE.md">User guide</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>

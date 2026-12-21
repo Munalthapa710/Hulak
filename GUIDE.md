@@ -10,6 +10,8 @@ Some tools, file formats and configuration keys use Hulak's earlier name, Relay.
 
 Click the download icon in the website header. Windows gets an `.exe`, macOS gets a universal `.dmg` for Intel and Apple silicon, and x86-64 Linux gets an `.AppImage`. On mobile or unrecognized platforms, choose a file from the [desktop release](https://github.com/Munalthapa710/hulak-downloads/releases/tag/v1.0.0). Debian and Ubuntu users can also choose the `.deb` there.
 
+On Linux x86-64, download one package and open a terminal in the download folder. For the [AppImage](https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak-1.0.0.AppImage), run `chmod +x Hulak-1.0.0.AppImage` and then `./Hulak-1.0.0.AppImage`. For the [Debian/Ubuntu package](https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/relay-api-workspace_1.0.0_amd64.deb), run `sudo apt install ./relay-api-workspace_1.0.0_amd64.deb`. On ARM Linux, use the web app.
+
 On macOS, open the disk image and drag Hulak to Applications. The current release is unsigned and has not been notarized by Apple. Your operating system may warn you or block installation. Use the [web app](https://hulak.munalthapa710.com.np/) if installation is blocked.
 
 Hulak has a desktop shell for Windows, macOS and Linux. It opens the hosted Hulak workspace in its own window, so it needs an internet connection and has a separate local workspace and login from your browser. Team workspaces remain available after signing in. Browser CORS restrictions still apply; use the existing Desktop Agent for its supported local-network and native transport features.

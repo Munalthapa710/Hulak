@@ -3,6 +3,8 @@ dist
 .env*
 *.png
 !assets/hulak-logo.png
+!public/hulak-192.png
+!public/hulak-512.png
 *.log
 README.md
 desktop/
