@@ -490,7 +490,7 @@ export function Session({ App }) {
       })
       .catch(() => U(null));
   }, []);
-  if (user === undefined) return <center>Opening Hulak…</center>;
+  if (user === undefined) return null; // Keep the initial workspace skeleton.
   if (recovering)
     return (
       <div className="overlay">

@@ -4,10 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/png" href="/assets/hulak-logo.png" />
+    <link rel="stylesheet" href="/skeleton.css" />
     <title>Hulak — API Workspace</title>
   </head>
   <body style="margin: 0">
     <div id="root"></div>
+    <div class="workspaceSkeleton" role="status" aria-label="Opening Hulak">
+      <div class="skeletonHeader" aria-hidden="true">
+        <img src="/assets/hulak-logo.png" width="22" height="22" alt="" />
+        Hulak
+        <i></i><i></i>
+      </div>
+      <div class="skeletonSidebar" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="skeletonEditor" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="skeletonLines" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
     <script type="module" src="/src.jsx"></script>
   </body>
 </html>

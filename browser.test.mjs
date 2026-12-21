@@ -102,6 +102,49 @@ async function register(p, email) {
   await p.getByLabel("Password", { exact: true }).fill("temporary-example-4");
   await click(p, "Create account");
 }
+async function checkLoadingStates(page, base) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const auth = Promise.withResolvers();
+  await page.route("**/api/auth", async (route) => {
+    await auth.promise;
+    await route.continue();
+  }, { times: 1 });
+  await page.goto(base);
+  const workspace = page.getByRole("status", { name: "Opening Hulak" });
+  await workspace.waitFor();
+  assert.equal(await workspace.locator(".skeletonSidebar").isVisible(), false);
+  assert.equal(await workspace.locator("i").first().evaluate(
+    (bar) => getComputedStyle(bar).animationName,
+  ), "none");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await workspace.locator(".skeletonSidebar").waitFor();
+  auth.resolve();
+  await workspace.waitFor({ state: "hidden" });
+  await importBrowserRequests(page, base);
+  const pending = page.getByRole("status", { name: "Waiting for response" });
+  for (const cancel of [false, true]) {
+    const response = Promise.withResolvers();
+    await page.route("**/api/demo?*", async (route) => {
+      await response.promise;
+      if (cancel) await route.abort();
+      else await route.continue();
+    }, { times: 1 });
+    await click(page, "Send");
+    await pending.waitFor();
+    assert.equal(await page.locator(".response .badge").count(), 0);
+    if (cancel) {
+      await click(page, "Cancel");
+      response.resolve();
+      await page.getByText("Cancelled or timed out", { exact: true }).waitFor();
+    } else {
+      response.resolve();
+      await page.locator(".response .badge").waitFor();
+    }
+    await pending.waitFor({ state: "hidden" });
+  }
+  console.log("Workspace and response skeletons, reduced motion and cancellation passed");
+}
 async function checkRequestDetails(page, base) {
   await page.goto(base);
   await click(page, "New request");
@@ -451,6 +494,7 @@ async function checkVariableWorkflows() {
 }
 try {
   for (const check of [
+    checkLoadingStates,
     checkAccountFlow,
     checkCollectionParity,
     checkBodyParity,

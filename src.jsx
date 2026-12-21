@@ -179,6 +179,14 @@ async function team(method = "GET", items, version, name, variables, layout) {
     });
   return data;
 }
+function LoadingLines({ label }) {
+  return (
+    <div className="skeletonLines" role="status" aria-label={label}>
+      {Array.from({ length: 8 }, (_, index) => <i key={index} />)}
+    </div>
+  );
+}
+
 function App({ user }) {
   const [agent, setAgent] = useState(null),
     monitor = useMonitor();
@@ -286,7 +294,7 @@ function App({ user }) {
     [snapshots, setSnapshots] = useState([]),
     [past, selectPast] = useState(""),
     [sendOptions, toggleSendOptions] = useState(false),
-    [busy, B] = useState(false),
+    [sendingId, setSendingId] = useState(null),
     [notice, N] = useState(""),
     [mobile, L] = useState(false),
     [version, W] = useState(""),
@@ -318,13 +326,15 @@ function App({ user }) {
     { history, H, snapshots, setSnapshots, examples, Examples },
     toast,
   );
+  const busy = sendingId !== null;
   const r = items.find((i) => i.id === active) || items[0],
+    sending = sendingId === r?.id,
     view = shared && role === "viewer",
     previous = snapshots.filter(
       (item) => item.id === r?.id && item.data !== responses[r?.id],
     ),
     selected = previous.find((item) => item.key === past),
-    result = selected?.data || responses[r?.id];
+    result = sending ? undefined : selected?.data || responses[r?.id];
   function toast(s) {
     N(s);
     clearTimeout(timer.current);
@@ -641,7 +651,7 @@ function App({ user }) {
     if (busy) return;
     selectPast("");
     toggleSendOptions(false);
-    B(true);
+    setSendingId(i.id);
     O("Body");
     const pendingScripts = iteration.runState
       ? []
@@ -657,7 +667,7 @@ function App({ user }) {
           " script once for this send? Review the script in the Scripts tab first. Scripts can read variables and responses and change session values. Cancel stops this send.",
       );
       if (!approved) {
-        B(false);
+        setSendingId(null);
         return;
       }
       for (const phase of pendingScripts) armScript(i, phase, true);
@@ -884,7 +894,7 @@ function App({ user }) {
       };
     } finally {
       clearTimeout(timeout);
-      B(false);
+      setSendingId(null);
     }
   }
   function copy(s) {
@@ -1241,6 +1251,7 @@ function App({ user }) {
         )}
       </>
     );
+  if (!r && sync === "Connecting") return null;
   if (!r)
     return (
       <center>
@@ -1994,9 +2005,10 @@ function App({ user }) {
             >
               <button
                 className="primary"
-                onClick={() => (busy ? abort.current.abort() : send(r))}
+                disabled={busy && !sending}
+                onClick={() => (sending ? abort.current?.abort() : send(r))}
               >
-                {busy ? "Cancel" : "Send"}
+                {sending ? "Cancel" : "Send"}
               </button>
               <button
                 className="primary sendArrow"
@@ -2315,7 +2327,9 @@ function App({ user }) {
                 </button>
               </div>
             )}
-            {!result && !busy ? (
+            {sending ? (
+              <LoadingLines label="Waiting for response" />
+            ) : !result ? (
               <ResponseActions
                 send={() => send(r)}
                 inspect={(data) =>
@@ -2328,38 +2342,37 @@ function App({ user }) {
               />
             ) : output === "Compare" &&
               previous.length &&
-              responses[r.id] &&
-              !busy ? (
+              responses[r.id] ? (
               <CompareResponses
                 key={r.id + past}
                 latest={responses[r.id]}
                 previous={previous}
                 selected={selected}
               />
-            ) : output === "Visualize" && result?.visualization && !busy ? (
+            ) : output === "Visualize" && result.visualization ? (
               <ResponsePreview
                 result={{ mime: "text/html", raw: result.visualization }}
               />
-            ) : output === "Preview" && result && !result.error && !busy ? (
+            ) : output === "Preview" && !result.error ? (
               <ResponsePreview result={result} />
-            ) : output === "Filter" && result && !result.error && !busy ? (
+            ) : output === "Filter" && !result.error ? (
               <ResponseFilter
                 key={r.id + past}
                 result={result}
                 copy={copy}
                 close={() => O("Body")}
               />
-            ) : output === "Table" && result && !result.error && !busy ? (
+            ) : output === "Table" && !result.error ? (
               <ResponseTable key={r.id + past} raw={result.raw} />
-            ) : output === "Tree" && result && !result.error && !busy ? (
+            ) : output === "Tree" && !result.error ? (
               <JsonExplorer key={r.id + past} raw={result.raw} copy={copy} />
-            ) : output === "Headers" && result?.headers && !busy ? (
+            ) : output === "Headers" && result.headers ? (
               <ResponseHeaders
                 text={result.headers}
                 query={query}
                 copy={copy}
               />
-            ) : output === "Body" && result?.hex && !busy ? (
+            ) : output === "Body" && result.hex ? (
               <div className="binaryPreview">
                 <strong>
                   Binary response · Hex preview · {Math.min(512, result.size)}{" "}
@@ -2378,12 +2391,8 @@ function App({ user }) {
               </div>
             ) : (
               <div className={"code " + (wrap ? "wrapped" : "")}>
-                {busy
-                  ? "Sending…"
-                  : result?.error ||
-                    (!result
-                      ? "Send a request to inspect the response."
-                      : code
+                {result.error ||
+                    (code
                         ? code.split("\n").map((line, n) =>
                             query &&
                             !line
@@ -2594,7 +2603,7 @@ function App({ user }) {
             ) : modal === "Scheduled checks" ? (
               <Schedule r={r} />
             ) : modal === "GraphQL Studio" ? (
-              <React.Suspense fallback={<p>Loading schema editor…</p>}>
+              <React.Suspense fallback={<LoadingLines label="Loading schema editor" />}>
                 <GraphStudio
                   r={r}
                   values={values(rows, r.group, env)}
@@ -2612,7 +2621,7 @@ function App({ user }) {
             ) : modal === "Vault" ? (
               <Vault storageKey={varKey} {...{ vault, setVault }} />
             ) : modal === "Spec Studio" ? (
-              <React.Suspense fallback={<p>Loading specification editor…</p>}>
+              <React.Suspense fallback={<LoadingLines label="Loading specification editor" />}>
                 <SpecStudio
                   {...{ items, r, result, view }}
                   storageKey={varKey}
@@ -2626,7 +2635,7 @@ function App({ user }) {
                 />
               </React.Suspense>
             ) : modal === "gRPC-Web" ? (
-              <React.Suspense fallback={<p>Loading protocol editor…</p>}>
+              <React.Suspense fallback={<LoadingLines label="Loading protocol editor" />}>
                 <RpcStudio agent={agent} />
               </React.Suspense>
             ) : ["MQTT", "SSE", "Socket.IO"].includes(modal) ? (

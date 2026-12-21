@@ -1,0 +1,86 @@
+/* Visible before the bundle runs and while React is resolving the workspace. */
+#root:not(:empty) + .workspaceSkeleton {
+  display: none;
+}
+.workspaceSkeleton {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: clamp(262px, 21vw, 370px) minmax(0, 1fr);
+  grid-template-rows: 40px minmax(0, 1fr) minmax(0, 1fr);
+  background: #212121;
+  color: #eee;
+  font: 600 14px "Segoe UI", sans-serif;
+}
+.workspaceSkeleton > div,
+.skeletonLines {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+  padding: 18px;
+}
+.workspaceSkeleton .skeletonHeader {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  background: #262626;
+  border-bottom: 1px solid #393939;
+}
+.skeletonSidebar {
+  grid-row: 2 / 4;
+  border-right: 1px solid #393939;
+  background: #262626;
+}
+.skeletonEditor {
+  border-bottom: 1px solid #393939;
+}
+.workspaceSkeleton i,
+.skeletonLines i {
+  display: block;
+  width: 55%;
+  height: 11px;
+  margin-bottom: 17px;
+  border-radius: 4px;
+  background: #363636;
+}
+.skeletonHeader i {
+  margin: 0 0 0 auto;
+  width: min(24vw, 330px);
+  height: 25px;
+}
+.skeletonHeader i:last-child { width: 84px; }
+.skeletonSidebar i:first-child { width: 100%; height: 28px; }
+.skeletonSidebar i:nth-child(3n) { width: 72%; }
+.skeletonSidebar i:not(:first-child, :nth-child(2), :nth-child(6)) {
+  margin-left: 20px;
+}
+.skeletonEditor i:first-child { width: min(40%, 150px); height: 22px; }
+.skeletonEditor i:nth-child(2) { width: 100%; height: 34px; }
+.skeletonEditor i:nth-child(3) { width: 42%; }
+.skeletonEditor i:nth-child(n+4) { width: 85%; height: 24px; }
+.response > .skeletonLines { flex: 1; }
+.skeletonLines i {
+  width: min(35%, 270px);
+  margin: 0 0 13px 6%;
+}
+.skeletonLines i:nth-child(3n) { width: min(56%, 440px); margin-left: 10%; }
+.skeletonLines i:first-child,
+.skeletonLines i:last-child { width: min(20%, 130px); margin-left: 2%; }
+@media (prefers-reduced-motion: no-preference) {
+  .workspaceSkeleton i,
+  .skeletonLines i {
+    background: linear-gradient(105deg, #343434 35%, #464646 50%, #343434 65%);
+    background-size: 250% 100%;
+    animation: hulakShimmer 1.65s linear infinite;
+  }
+}
+@keyframes hulakShimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -65% 0; }
+}
+@media (max-width: 760px) {
+  .workspaceSkeleton { grid-template-columns: minmax(0, 1fr); }
+  .skeletonSidebar { display: none; }
+}
