@@ -142,22 +142,7 @@ import { Variables, References } from "./Variables.jsx";
 import { values, importedRows, protectedKey } from "./variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./Account";
-const root = location.origin,
-  sample = root + "/api/demo",
-  users = "Users",
-  projects = "Projects";
-const sampleRequests = [
-  make("List users", users, "GET", sample + "?limit=3&page=1"),
-  make("Get user by ID", users, "GET", sample + "?id=1"),
-  make("Create user", users, "POST", sample, '{\n  "name": "Maya"\n}'),
-  make("Update user", users, "PUT", sample + "?id=1", "{}"),
-  make("Delete user", users, "DELETE", sample + "?id=1"),
-  make("List projects", projects, "GET", sample + "?resource=projects"),
-  make("Create project", projects, "POST", sample + "?resource=projects", "{}"),
-];
-sampleRequests.forEach((item, index) => {
-  item.id = "relay-demo-" + index;
-});
+const root = location.origin;
 const shared = location.hash.startsWith("#team/"),
   [, id, key] = location.hash.split("/"),
   personalKey = "relay-v1";
@@ -263,11 +248,7 @@ function App({ user }) {
     [filter, F] = useState(""),
     [history, H] = useState([]),
     [section, S] = useState("Collections"),
-    [collapsed, C] = useState(() =>
-      initial.layout
-        .filter((root) => root.name === projects)
-        .map((root) => root.id),
-    ),
+    [collapsed, C] = useState([]),
     [modal, M] = useState(""),
     [variableImport, reviewImport] = useState(null),
     [pastedCurl, pasteCurl] = useState(""),
@@ -435,36 +416,6 @@ function App({ user }) {
       window.removeEventListener("focus", read);
     };
   }, [version, dirty, saving, modal === "Variables", liveTool(modal)]);
-  const hasSamples = items.some((item) =>
-    sampleRequests.some((demo) => demo.id === item.id),
-  );
-  function importSamples() {
-    if (view || saving || hasSamples) return;
-    const names = new Map();
-    for (const group of [users, projects]) {
-      let name = group;
-      let suffix = 1;
-      while (layout.some((root) => root.name === name))
-        name = group + " (Sample " + suffix++ + ")";
-      names.set(group, name);
-    }
-    const list = sampleRequests.map((item) => ({
-      ...item,
-      group: names.get(item.group),
-    }));
-    const next = organize([...items, ...list], layout);
-    update(next.items, next.layout);
-    open(list[0]);
-    C((prev) => [
-      ...prev,
-      next.layout.find((node) => node.name === names.get(projects)).id,
-    ]);
-    S("Collections");
-    F("");
-    filterStars(false);
-    M("");
-    toast("7 sample requests imported. Save to keep them.");
-  }
   useEffect(() => {
     function warn(e) {
       if (dirty) {
@@ -1221,18 +1172,6 @@ function App({ user }) {
               ref={file}
               onChange={upload}
             />
-            <button
-              className="welcomeAction"
-              aria-label="Import Sample Collection"
-              onClick={importSamples}
-            >
-              <Layers />
-              <span>
-                Import Sample Collection
-                <small>Try seven requests for Users and Projects</small>
-              </span>
-              <ChevronDown />
-            </button>
           </div>
           {notice && <p role="status">{notice}</p>}
         </section>
@@ -2726,15 +2665,6 @@ function App({ user }) {
               <Docs {...{ items, r, open }} close={() => M("")} />
             ) : modal === "Import" ? (
               <>
-                {!hasSamples && (
-                  <button
-                    className="outline"
-                    disabled={saving}
-                    onClick={importSamples}
-                  >
-                    <Layers /> Import Sample Collection
-                  </button>
-                )}
                 <button
                   className="outline"
                   onClick={() => {

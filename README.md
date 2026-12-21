@@ -42,7 +42,7 @@ GitHub Actions runs npm ci, npm run verify and the two-browser test on main push
 
 ## Using Relay
 
-With existing dependencies, run `npm run dev -- --host localhost --port 43828 --strictPort` and open `http://localhost:43828/`. New personal workspaces start empty. Choose **New request**, import a JSON file, or choose **Import Sample Collection** to add seven Users and Projects requests. In an existing workspace, find the sample under **Import**. Select **Save** to keep changes and **Send** on **List users** to see three demo users. Vite runs the same-origin demo handler. Other hosted API routes are unavailable locally. Browser saves belong to the exact hostname and port.
+With existing dependencies, run `npm run dev -- --host localhost --port 43828 --strictPort` and open `http://localhost:43828/`. New personal workspaces start empty. Choose **New request** or import a JSON file, then select **Save** to keep changes. Vite runs the same-origin demo handler. Other hosted API routes are unavailable locally. Browser saves belong to the exact hostname and port.
 
 ### Organize collections
 

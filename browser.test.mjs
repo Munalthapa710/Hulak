@@ -5,6 +5,7 @@ import { checkResponseParity } from "./response-parity.browser.mjs";
 import { checkHistoryParity } from "./history-parity.browser.mjs";
 import { checkAuthorization } from "./authorization.browser.mjs";
 import { isolatedApi } from "./fixtures/isolated-api.mjs";
+import { importBrowserRequests } from "./fixtures/browser-requests.mjs";
 import { readFile } from "node:fs/promises";
 import { make } from "./core.js";
 import assert from "node:assert/strict";
@@ -91,7 +92,7 @@ async function respondToPopup(page, action = "Confirm", value) {
   await popup.getByRole("button", { name: action, exact: true }).click();
 }
 async function startDemo(page) {
-  await click(page, "Import Sample Collection");
+  await importBrowserRequests(page, base);
   await click(page, "Send");
 }
 async function register(p, email) {
@@ -739,14 +740,15 @@ try {
   const favicon = await demoPage.locator('link[rel="icon"]').getAttribute("href");
   assert.equal((await demoPage.request.get(new URL(favicon, base).href)).status(), 200);
   assert.equal(await demoPage.locator(".tree .entry").count(), 0);
-  await click(demoPage, "Import Sample Collection");
+  assert.equal(await demoPage.getByRole("button", { name: "Import Sample Collection" }).count(), 0);
+  await importBrowserRequests(demoPage, base);
   await demoPage.getByLabel("Request URL").waitFor();
   assert.equal(automatic, 0);
   assert.equal(await demoPage.locator(".tree .containerName").count(), 2);
   const tokenPage = await browser.newPage();
   tokenPage.setDefaultTimeout(10000);
   await tokenPage.goto(base);
-  await click(tokenPage, "Import Sample Collection");
+  await importBrowserRequests(tokenPage, base);
   await tokenPage.route("**/api/demo?token-fixture=1", async (route) => {
     await route.fulfill({ json: { access_token: "fixture-access-token" } });
   });
@@ -779,8 +781,7 @@ try {
   await blank.reload();
   await blank.getByLabel("Request URL").waitFor();
   assert.equal(await blank.locator(".tree .containerName").count(), 1);
-  await click(blank, "Import");
-  await click(blank, "Import Sample Collection");
+  await importBrowserRequests(blank, base);
   await blank
     .locator(".tree .entry")
     .filter({ hasText: "List users" })
@@ -1826,7 +1827,7 @@ try {
   await click(a, "Log in / Register");
   await register(a, "owner@example.org");
   await a.getByLabel("Account", { exact: true }).waitFor();
-  await click(a, "Import Sample Collection");
+  await importBrowserRequests(a, base);
   await click(a, "Save");
   await tools("Cloud runs");
   await click(a, "Schedule daily");

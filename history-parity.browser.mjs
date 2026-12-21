@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { importBrowserRequests } from "./fixtures/browser-requests.mjs";
 
 export async function checkHistoryParity(page, base) {
   page.setDefaultTimeout(10000);
@@ -25,7 +26,7 @@ export async function checkHistoryParity(page, base) {
     if (request.url().startsWith(base + "/api/demo")) calls++;
   });
   await page.goto(base);
-  await click("Import Sample Collection");
+  await importBrowserRequests(page, base);
   await click("Save");
   await click("History");
   assert.equal(await consent.isChecked(), false);
