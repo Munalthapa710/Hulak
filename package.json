@@ -38,9 +38,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Munalthapa710/postman-clo.git"
+    "url": "git+https://github.com/Munalthapa710/Hulak.git"
   },
-  "bugs": "https://github.com/Munalthapa710/postman-clo/issues",
+  "bugs": "https://github.com/Munalthapa710/Hulak/issues",
   "homepage": "https://hulak.munalthapa710.com.np/",
   "author": "Hulak",
   "main": "desktop/main.cjs",
@@ -64,7 +64,12 @@
     "files": ["desktop/**/*", "package.json", "!node_modules/**/*"],
     "win": { "icon": "desktop/icon.png", "target": ["nsis"] },
     "mac": { "icon": "desktop/icon.png", "target": ["dmg", "zip"], "category": "public.app-category.developer-tools" },
-    "linux": { "icon": "desktop/icon.png", "target": ["AppImage", "deb"], "category": "Development" }
+    "linux": {
+      "maintainer": "Hulak <153220135+Munalthapa710@users.noreply.github.com>",
+      "icon": "desktop/icon.png",
+      "target": ["AppImage", "deb"],
+      "category": "Development"
+    }
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -77,6 +82,15 @@
   },
   "engines": {
     "node": "24.x"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "^8.1.12",
+      "semver": "$semver"
+    },
+    "node-gyp": {
+      "tar": "^8.1.12"
+    }
   },
   "optionalDependencies": {
     "@ewsjs/ntlm-client": "^3.0.1"

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Use synthetic data. Remove tokens, cookies, personal information and private URLs.
-        For vulnerabilities, follow the [security policy](https://github.com/Munalthapa710/postman-clo/security/policy).
+        For vulnerabilities, follow the [security policy](https://github.com/Munalthapa710/Hulak/security/policy).
   - type: textarea
     id: steps
     attributes:

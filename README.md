@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Munalthapa710/postman-clo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Munalthapa710/postman-clo/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Munalthapa710/Hulak/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Munalthapa710/Hulak/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-238636"></a>
   <a href="https://nodejs.org/"><img alt="Node.js 24" src="https://img.shields.io/badge/Node.js-24-417e38"></a>
 </p>
@@ -30,8 +30,8 @@ Hulak is a web and desktop API client. Start in a guest workspace, paste a cURL 
 Install [Node.js 24](https://nodejs.org/) and Git. Guest mode includes a local demo API and requires no account, API key, or cloud storage.
 
 ```sh
-git clone https://github.com/Munalthapa710/postman-clo.git
-cd postman-clo
+git clone https://github.com/Munalthapa710/Hulak.git
+cd Hulak
 npm ci
 npm run dev
 ```
@@ -78,9 +78,9 @@ The web app starts in [`src.jsx`](src.jsx). Request construction and collection 
 
 ## Contributing
 
-[Fork the repository](https://github.com/Munalthapa710/postman-clo/fork), create a branch, and open a pull request against `main`. Documentation fixes, reproducible bug reports, tests, and accessibility improvements are welcome.
+[Fork the repository](https://github.com/Munalthapa710/Hulak/fork), create a branch, and open a pull request against `main`. Documentation fixes, reproducible bug reports, tests, and accessibility improvements are welcome.
 
-Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Use [GitHub Issues](https://github.com/Munalthapa710/postman-clo/issues/new/choose) for bugs and proposals. [Report security issues privately](SECURITY.md).
+Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Use [GitHub Issues](https://github.com/Munalthapa710/Hulak/issues/new/choose) for bugs and proposals. [Report security issues privately](SECURITY.md).
 
 ## License
 

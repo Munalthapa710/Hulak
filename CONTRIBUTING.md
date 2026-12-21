@@ -6,13 +6,13 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md). For sensitive reports, 
 
 ## Fork and run
 
-1. [Fork Hulak](https://github.com/Munalthapa710/postman-clo/fork) into your GitHub account.
+1. [Fork Hulak](https://github.com/Munalthapa710/Hulak/fork) into your GitHub account.
 2. Install Node.js 24 and Git. Replace `YOUR-USERNAME` below with your GitHub username.
 
 ```sh
-git clone https://github.com/YOUR-USERNAME/postman-clo.git
-cd postman-clo
-git remote add upstream https://github.com/Munalthapa710/postman-clo.git
+git clone https://github.com/YOUR-USERNAME/Hulak.git
+cd Hulak
+git remote add upstream https://github.com/Munalthapa710/Hulak.git
 git switch -c fix/response-filter
 npm ci
 npm run dev
@@ -44,6 +44,8 @@ node native-browser.mjs
 
 The browser suite uses Playwright Core and local test services. The desktop test checks shell policy without launching the hosted app. For documentation-only changes, check links and examples. Tell reviewers which checks you ran and which you skipped.
 
+CI also checks Git history with [Gitleaks](https://github.com/gitleaks/gitleaks). To run the same check locally, install Gitleaks 8.30.1 and run `gitleaks git --log-opts="--all" --redact --no-banner .`. Review staged changes with `gitleaks git --staged --redact .` before committing. If a real credential appears, follow [SECURITY.md](SECURITY.md).
+
 ## Open a pull request
 
 Stage the files you changed with `git add`, review `git diff --cached`, then commit and push the branch to your fork:
@@ -53,6 +55,6 @@ git commit -m "Preserve response filters when switching tabs"
 git push -u origin HEAD
 ```
 
-Open a pull request from your branch to `Munalthapa710/postman-clo:main`. Describe the problem, link related issues, and include reproduction or verification steps. Keep follow-up commits on the same branch.
+Open a pull request from your branch to `Munalthapa710/Hulak:main`. Describe the problem, link related issues, and include reproduction or verification steps. Keep follow-up commits on the same branch.
 
 By submitting a contribution, you confirm you have the right to share it under the project's [MIT License](LICENSE). Preserve third-party attribution and disclose any new licensing requirements.

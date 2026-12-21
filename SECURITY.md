@@ -4,7 +4,7 @@ Security fixes target the latest `main` branch. Older installers and downloaded 
 
 ## Report a vulnerability
 
-Use GitHub's [private vulnerability reporting form](https://github.com/Munalthapa710/postman-clo/security/advisories/new) if available. If the form is unavailable, open an issue titled **Private security contact requested** with only a safe way to contact you. Wait for a private channel before sharing details.
+Use GitHub's [private vulnerability reporting form](https://github.com/Munalthapa710/Hulak/security/advisories/new) if available. If the form is unavailable, open an issue titled **Private security contact requested** with only a safe way to contact you. Wait for a private channel before sharing details.
 
 Do not post vulnerability details, tokens, customer data, or proof-of-concept files in public issues, discussions, or pull requests.
 
