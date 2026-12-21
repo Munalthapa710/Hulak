@@ -146,11 +146,11 @@ function DesktopDownload() {
   return (
     <a
       className="desktopDownload"
-      href="https://github.com/Munalthapa710/hulak-downloads/releases/latest"
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Download Hulak desktop"
-      title="Download Hulak desktop"
+      href="https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/Hulak.Setup.1.0.0.exe"
+      download="Hulak.Setup.1.0.0.exe"
+      rel="noreferrer"
+      aria-label="Download Hulak for Windows"
+      title="Download Hulak for Windows (.exe, 117 MB)"
     >
       <Download aria-hidden="true" />
     </a>

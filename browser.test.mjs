@@ -776,10 +776,26 @@ try {
   });
   await demoPage.goto(base);
   await demoPage.getByText("Start your workspace").waitFor();
-  assert.equal(
-    await demoPage.getByRole("link", { name: "Download Hulak desktop" }).getAttribute("href"),
-    "https://github.com/Munalthapa710/hulak-downloads/releases/latest",
-  );
+  const installer = "Hulak.Setup.1.0.0.exe";
+  const installerUrl = `https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/${installer}`;
+  const downloadApp = demoPage.getByRole("link", { name: "Download Hulak for Windows" });
+  assert.equal(await downloadApp.getAttribute("href"), installerUrl);
+  // Simulate GitHub's attachment response without downloading the installer in CI.
+  await demoPage.route(installerUrl, (route) => route.fulfill({
+    headers: { "Content-Disposition": `attachment; filename=${installer}` },
+    contentType: "application/octet-stream",
+    body: "installer fixture",
+  }));
+  async function checkInstallerDownload() {
+    const before = demoPage.url();
+    const download = demoPage.waitForEvent("download");
+    await downloadApp.click();
+    const file = await download;
+    assert.equal(file.suggestedFilename(), installer);
+    assert.equal(await file.failure(), null);
+    assert.equal(demoPage.url(), before);
+  }
+  await checkInstallerDownload();
   await demoPage.locator("header .hulakLogo").waitFor();
   await demoPage.waitForFunction(() => {
     const logo = document.querySelector("header .hulakLogo");
@@ -791,7 +807,7 @@ try {
   assert.equal(await demoPage.getByRole("button", { name: "Import Sample Collection" }).count(), 0);
   await importBrowserRequests(demoPage, base);
   await demoPage.getByLabel("Request URL").waitFor();
-  await demoPage.getByRole("link", { name: "Download Hulak desktop" }).waitFor();
+  await checkInstallerDownload();
   assert.equal(automatic, 0);
   assert.equal(await demoPage.locator(".tree .containerName").count(), 2);
   const tokenPage = await browser.newPage();
