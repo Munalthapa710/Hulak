@@ -3,7 +3,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  --url-pad: 10px;
+  --url-pad: 6px;
 }
 .urlEditor .urlMirror,
 main .bar .url .urlEditor > input {
@@ -31,6 +31,7 @@ main .bar .url .urlEditor > input {
   background: #2d3e55;
   box-shadow: 0 0 0 1px #48638a;
   border-radius: 3px;
+  margin-right: 3px;
 }
 .urlMirror mark.unresolved {
   color: #ffa899;

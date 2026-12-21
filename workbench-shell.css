@@ -375,7 +375,9 @@ main .workTabs .tabScroll em {
   text-overflow: ellipsis;
 }
 main .bar .url select[aria-label="HTTP method"] {
+  width: 110px;
   max-width: 132px;
+  flex: none;
   text-overflow: ellipsis;
 }
 @media (max-width: 600px) {

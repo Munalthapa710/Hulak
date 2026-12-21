@@ -38,8 +38,6 @@ import {
   runArmedScript,
   scriptContext,
   applyScriptChanges,
-  sourceFor,
-  isArmed,
   armScript,
 } from "./scripting.js";
 import { CloudRuns } from "./CloudRuns.jsx";
@@ -205,6 +203,18 @@ function App({ user }) {
         ),
   );
   const varKey = storageKey + ":variables:" + (shared ? id : "personal");
+  const [initialTabs] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(varKey + ":open-tabs"));
+      const existing = new Set(initial.items.map((item) => item.id));
+      const tabs = Array.isArray(saved?.tabs)
+        ? [...new Set(saved.tabs.filter((id) => typeof id === "string" && (shared || existing.has(id))))]
+        : [];
+      return { tabs, active: tabs.includes(saved?.active) ? saved.active : null };
+    } catch {
+      return { tabs: [], active: null };
+    }
+  });
   const [vault, setVault] = useVault(varKey),
     [social, setSocial] = useState(null);
   const [privateRows, personal] = useState(() =>
@@ -263,13 +273,20 @@ function App({ user }) {
     [teamName, nameSet] = useState("Team workspace");
   const [doc, set] = useState(initial);
   const { items, layout } = doc;
-  const [active, select] = useState(initial.items[0]?.id),
+  const [active, select] = useState(initialTabs.active),
     [tab, T] = useState("Params"),
     [output, O] = useState("Body"),
     [filter, F] = useState(""),
     [history, H] = useState([]),
     [section, S] = useState("Collections"),
-    [collapsed, C] = useState([]),
+    [collapsed, C] = useState(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(varKey + ":collapsed"));
+        return Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : [];
+      } catch {
+        return [];
+      }
+    }),
     [modal, M] = useState(""),
     [variableImport, reviewImport] = useState(null),
     [pastedCurl, pasteCurl] = useState(""),
@@ -286,9 +303,15 @@ function App({ user }) {
     [hiddenSidebar, hideSidebar] = useState(false),
     [split, splitPane] = useState(false),
     [files, setFiles] = useState({}),
-    [tabs, setTabs] = useState(initial.items.slice(0, 1).map((x) => x.id)),
+    [tabs, setTabs] = useState(initialTabs.tabs),
     [query, Q] = useState(null),
-    [wrap, Wp] = useState(false),
+    [wrap, Wp] = useState(() => {
+      try {
+        return localStorage.getItem(varKey + ":response-wrap") === "true";
+      } catch {
+        return false;
+      }
+    }),
     [responses, R] = useState({}),
     [schemas, setSchemas] = useState({}),
     [snapshots, setSnapshots] = useState([]),
@@ -305,6 +328,27 @@ function App({ user }) {
   const timer = useRef(),
     abort = useRef(),
     file = useRef();
+  useEffect(() => {
+    try {
+      localStorage.setItem(varKey + ":collapsed", JSON.stringify(collapsed));
+    } catch {
+      // The tree remains usable when browser storage is unavailable.
+    }
+  }, [varKey, collapsed]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(varKey + ":response-wrap", String(wrap));
+    } catch {
+      // The preference still applies for the current session.
+    }
+  }, [varKey, wrap]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(varKey + ":open-tabs", JSON.stringify({ tabs, active }));
+    } catch {
+      // Tabs remain available for this session if browser storage is unavailable.
+    }
+  }, [varKey, tabs, active]);
   const changedTabs = React.useMemo(() => {
     const savedById = new Map(savedDoc.items.map((item) => [item.id, item]));
     const changed = new Set();
@@ -364,6 +408,9 @@ function App({ user }) {
             return;
           }
           const incoming = organize(data.doc.items, data.doc.layout);
+          const available = new Set(incoming.items.map((item) => item.id));
+          setTabs((openTabs) => openTabs.filter((id) => available.has(id)));
+          select((selected) => available.has(selected) ? selected : null);
           set(incoming);
           rememberDoc({ ...incoming, policies });
           publicRows(
@@ -653,25 +700,8 @@ function App({ user }) {
     toggleSendOptions(false);
     setSendingId(i.id);
     O("Body");
-    const pendingScripts = iteration.runState
-      ? []
-      : ["pre", "post"].filter(
-          (phase) => sourceFor(i, phase).trim() && !isArmed(i, phase),
-        );
-    if (pendingScripts.length) {
-      const approved = await confirmDialog(
-        "Run the " +
-          pendingScripts
-            .map((phase) => (phase === "pre" ? "pre-request" : "post-response"))
-            .join(" and ") +
-          " script once for this send? Review the script in the Scripts tab first. Scripts can read variables and responses and change session values. Cancel stops this send.",
-      );
-      if (!approved) {
-        setSendingId(null);
-        return;
-      }
-      for (const phase of pendingScripts) armScript(i, phase, true);
-    }
+    if (!iteration.runState)
+      for (const phase of ["pre", "post"]) armScript(i, phase, true);
     const controller = new AbortController();
     abort.current = controller;
     const options = requestSettings(i, settings);
@@ -1025,7 +1055,6 @@ function App({ user }) {
       personal(updated);
       if (imported.examples)
         Examples((prev) => ({ ...prev, ...imported.examples }));
-      if (list.length) open(list[0]);
       S("Collections");
       F("");
       filterStars(false);
@@ -2008,7 +2037,7 @@ function App({ user }) {
                 disabled={busy && !sending}
                 onClick={() => (sending ? abort.current?.abort() : send(r))}
               >
-                {sending ? "Cancel" : "Send"}
+                {sending ? <><span className="requestSpinner" aria-hidden="true" /> Cancel</> : "Send"}
               </button>
               <button
                 className="primary sendArrow"
@@ -2104,24 +2133,19 @@ function App({ user }) {
               />
             ) : tab === "Auth" ? (
               <>
-                <button className="outline" onClick={() => M("OAuth 2.0")}>
-                  OAuth 2.0 · PKCE
-                </button>
-                {currentPath.length > 1 && (
-                  <div className="scopePath">
+                <AuthEditor
+                  key={r.id}
+                  workspace
+                  extraActions={<>
+                    <button className="auth-extra" onClick={() => M("OAuth 2.0")}>
+                      OAuth 2.0 · PKCE
+                    </button>
                     {currentPath.slice(1).map((p) => (
-                      <button
-                        className="outline"
-                        key={p.id}
-                        onClick={() => editScope(p.id)}
-                      >
+                      <button className="auth-extra" key={p.id} onClick={() => editScope(p.id)}>
                         {p.name} · Settings
                       </button>
                     ))}
-                  </div>
-                )}
-                <AuthEditor
-                  key={r.id}
+                  </>}
                   tokenEditor={{
                     env,
                     readOnly: view || saving,
@@ -2398,9 +2422,9 @@ function App({ user }) {
                             !line
                               .toLowerCase()
                               .includes(query.toLowerCase()) ? null : (
-                              <div key={n}>
+                              <div className="responseLine" key={n}>
                                 <span>{n + 1}</span>
-                                {line
+                                <span className="responseLineText" style={{ "--response-indent": (line.match(/^ */)?.[0].length || 0) + 2 + "ch" }}>{line
                                   .split(
                                     /("(?:[^"\\]|\\.)*"|\btrue\b|\bfalse\b|\bnull\b|\b\d+\b)/g,
                                   )
@@ -2412,14 +2436,14 @@ function App({ user }) {
                                           ? a[j + 1]?.startsWith(":")
                                             ? "key"
                                             : v.startsWith('"')
-                                              ? "str"
+                                              ? "str" + (v.length > 120 ? " longResponseString" : "")
                                               : "num"
                                           : ""
                                       }
                                     >
                                       {v}
                                     </span>
-                                  ))}
+                                  ))}</span>
                               </div>
                             ),
                           )

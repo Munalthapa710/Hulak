@@ -29,7 +29,7 @@ export function previewValues(rows, group, env, path, policies) {
     if (!row)
       return {
         ...meta,
-        value: "No active value",
+        value: "",
         missing: true,
         editable:
           !protectedKey(key) &&
@@ -63,7 +63,7 @@ export function previewValues(rows, group, env, path, policies) {
       inspect(key);
       return {
         ...meta,
-        value: expand("{{" + key + "}}", values) || "(empty)",
+        value: expand("{{" + key + "}}", values),
         editable: true,
         raw: row.value,
         shared: !!row.shared,

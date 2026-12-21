@@ -1,35 +1,35 @@
-.relay-script,
 .relay-flow {
   display: grid;
   gap: 10px;
   font-size: 13px;
   min-width: 0;
 }
-.relay-script {
-  padding-block: 10px;
-}
+.relay-script { display: flex; min-width: 0; height: 100%; min-height: 0; font-size: 13px; }
+.editor:has(.relay-script) { padding: 0; overflow: visible; }
+.scriptPhases { flex: 0 0 130px; padding: 8px 7px; border-right: 1px solid var(--line); }
+.scriptPhases button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; color: var(--muted); text-align: left; border-radius: 4px; white-space: nowrap; }
+.scriptPhases button.selected { color: var(--ink); background: var(--raised); }
+.scriptPhases i { width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #39b77a; }
+.scriptMain { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.scriptCode { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.scriptLines { flex: 0 0 55px; overflow: hidden; color: var(--muted); text-align: right; padding: 8px 12px 0 0; font: 13px/20px ui-monospace, Consolas, monospace; user-select: none; }
+main article .editor .relay-script textarea { flex: 1; min-width: 0; width: 100%; height: 100%; resize: none; border: 0; border-radius: 0; outline: 0; background: transparent; padding: 8px 10px; font: 13px/20px ui-monospace, Consolas, monospace; tab-size: 2; white-space: pre; }
+.scriptToolbar { flex: none; align-self: flex-end; max-width: calc(100% - 20px); margin: 0 10px 8px; display: flex; flex-wrap: wrap; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--muted); }
+.scriptToolbar svg { width: 15px; height: 15px; flex: none; }
+.scriptMenu { position: relative; }
+.scriptMenu summary, .scriptSnippets { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 9px; cursor: pointer; list-style: none; white-space: nowrap; }
+.scriptMenu summary::-webkit-details-marker { display: none; }
+.scriptMenu + .scriptMenu, .scriptSnippets + .scriptMenu { border-left: 1px solid var(--line); }
+.scriptSnippets select { width: 78px; max-width: none; padding: 0; border: 0; color: inherit; background: transparent; cursor: pointer; }
+.scriptMenuPanel { position: absolute; right: 0; bottom: calc(100% + 8px); width: 270px; max-width: min(270px, 80vw); padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); box-shadow: 0 5px 20px #0005; color: var(--ink); z-index: 5; }
+.scriptMenuPanel p { margin: 6px 0; line-height: 1.5; color: var(--muted); }
+.scriptActions button { display: block; width: 100%; text-align: left; padding: 7px; }
+@media (max-width: 600px) { .scriptPhases { flex-basis: 112px; } .scriptPhases button { font-size: 11px; } .scriptLines { flex-basis: 35px; } }
 .relay-script-row {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-.relay-script-row .switch {
-  margin-right: auto;
-}
-.relay-script textarea {
-  height: clamp(140px, 23vh, 300px);
-  font-size: 13px;
-  font-family: ui-monospace, Consolas, monospace;
-  line-height: 1.6;
-  tab-size: 2;
-}
-.relay-script select {
-  max-width: 135px;
-}
-.relay-script summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 .relay-flow fieldset {
   border: 1px solid var(--line);

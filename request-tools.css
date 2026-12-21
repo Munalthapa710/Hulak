@@ -135,6 +135,33 @@ main .requestTabMenu button:enabled:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.response .responseLine {
+  display: flex;
+  align-items: flex-start;
+}
+.response .responseLine > span:first-child {
+  flex: none;
+}
+.response .responseLineText {
+  min-width: 0;
+}
+.response .code:not(.wrapped) .responseLine {
+  width: max-content;
+  min-width: 100%;
+}
+.response .code.wrapped .responseLineText {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.response .code.wrapped .responseLineText:has(.longResponseString) {
+  padding-left: var(--response-indent, 2ch);
+  text-indent: calc(-1 * var(--response-indent, 2ch));
+}
+.response .code.wrapped .longResponseString::before {
+  content: "\A";
+  white-space: pre;
+}
 .findResponse {
   padding: 8px 20px;
   border-bottom: 1px solid var(--line);

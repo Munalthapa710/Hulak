@@ -83,6 +83,8 @@ export async function checkCollectionParity(page, base) {
   await menu.waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
+  await page.getByTitle("Close tab", { exact: true }).click();
+  await request("Route 2").click();
   const url = page.getByLabel("Request URL");
   await url.fill(base + "/api/demo?draft=1");
   await page.getByTitle("Close tab", { exact: true }).click();
@@ -104,6 +106,7 @@ export async function checkCollectionParity(page, base) {
   page.once("dialog", (dialog) => dialog.accept());
   await page.reload();
   await page.getByRole("button", { name: "Organize New group" }).waitFor();
+  await request("Route 2").click();
   assert.equal(await url.inputValue(), base + "/api/demo");
   console.log(
     "Tree actions, natural ordering, keyboard navigation, rename, duplicate and reload passed",
