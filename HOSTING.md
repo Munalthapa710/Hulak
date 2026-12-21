@@ -8,7 +8,7 @@ The repository includes addresses for the upstream installation. Change these **
 
 1. In [`lib/site.js`](lib/site.js), set `siteOrigin` and `registeredOrigin` to your HTTPS origin without a trailing slash. Use the same origin for both unless you have configured a separate callback alias. This affects invitation links, recovery links, hosted checks, and sign-in.
 2. In [`public/relay-agent.mjs`](public/relay-agent.mjs), replace the upstream sites in `trusted` with your exact workspace origin. Keep the loopback test origin for local tests. Avoid wildcard origins.
-3. Set `APP_URL` in [`desktop/policy.cjs`](desktop/policy.cjs) before packaging. Change the download link in [`src.jsx`](src.jsx), the application ID in `package.json`, and the installer branding for your distribution.
+3. Set `APP_URL` in [`desktop/policy.cjs`](desktop/policy.cjs) before packaging. Change the download link in [`src/main.jsx`](src/main.jsx), the application ID in `package.json`, and the installer branding for your distribution.
 4. Update the corresponding expectations in `cloud.test.mjs`, `sso.test.mjs`, and `desktop.test.mjs`. Run the [checks](CONTRIBUTING.md#checks).
 
 ## Signed desktop releases

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { checked, auditSpec } from "./governance.js";
+import { checked, auditSpec } from "./src/lib/governance.js";
 try {
   const [file, old] = process.argv.slice(2);
   if (!file)

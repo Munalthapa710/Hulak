@@ -12,7 +12,7 @@ export function compileLibraries() {
     ]),
   );
   return buildSync({
-    entryPoints: ["sandbox-libs.js"],
+    entryPoints: ["src/lib/sandbox-libs.js"],
     bundle: true,
     write: false,
     platform: "browser",

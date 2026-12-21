@@ -1,4 +1,4 @@
-import { make, toPostman } from "../core.js";
+import { make, toPostman } from "../src/lib/core.js";
 
 // Test data is imported through the same file input as a user's collection.
 export async function importBrowserRequests(page, base) {

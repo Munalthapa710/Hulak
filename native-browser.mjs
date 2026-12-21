@@ -5,7 +5,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "node:http2";
 import pb from "protobufjs";
 import descriptor from "protobufjs/ext/descriptor.js";
-import { frame } from "./grpc-web.js";
+import { frame } from "./src/lib/grpc-web.js";
 import { startAgent } from "./public/relay-agent.mjs";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -21,7 +21,7 @@ const output = await build({
       },
       load(id) {
         if (id === entry)
-          return 'import React from "react"; import {createRoot} from "react-dom/client"; import {GrpcTool} from "./GrpcTool.jsx"; createRoot(document.getElementById("app")).render(<GrpcTool agent={window.fixtureAgent}/>);';
+          return 'import React from "react"; import {createRoot} from "react-dom/client"; import {GrpcTool} from "./src/components/GrpcTool.jsx"; createRoot(document.getElementById("app")).render(<GrpcTool agent={window.fixtureAgent}/>);';
       },
     },
   ],
