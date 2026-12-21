@@ -1,6 +1,6 @@
 import { check, endpoint, session } from "../lib/storage.js";
 import {
-  settings,
+  siteSettings,
   start,
   identify,
   bindAccount,
@@ -8,12 +8,8 @@ import {
 } from "../lib/sso.js";
 
 export default endpoint(async (req, res) => {
-  const c = settings();
-  check(
-    c && req.headers.host === new URL(c.origin).host,
-    503,
-    "Single sign-on is not configured for this site.",
-  );
+  const c = siteSettings(req.headers.host);
+  check(c, 503, "Single sign-on is not configured for this site.");
   if (req.method === "POST") {
     check(
       req.headers.origin === c.origin,

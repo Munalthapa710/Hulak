@@ -7,6 +7,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 const host = "127.0.0.1";
 const trusted = new Set([
   "https://relay-api-lab-7c26.vercel.app",
+  "https://hulak.munalthapa710.com.np",
   "http://127.0.0.1:4167",
 ]);
 const limit = 2_000_000;

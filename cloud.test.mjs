@@ -59,7 +59,7 @@ test("cloud requires login, isolates reports and bounds concurrency and frequenc
     live = 0,
     peak = 0;
   t.mock.method(globalThis, "fetch", async (url, opts) => {
-    assert.equal(url, "https://relay-api-lab-7c26.vercel.app/api/demo");
+    assert.equal(url, "https://hulak.munalthapa710.com.np/api/demo");
     assert.equal(opts.redirect, "error");
     assert.equal(opts.credentials, "omit");
     calls++;
@@ -112,7 +112,7 @@ test("scheduler requires a secret, rejects foreign mock, claims daily only once 
   t.mock.method(globalThis, "fetch", async (url) => {
     assert.equal(
       url,
-      "https://relay-api-lab-7c26.vercel.app/api/mock?id=" + row.id,
+      "https://hulak.munalthapa710.com.np/api/mock?id=" + row.id,
     );
     count++;
     return new Response("error", { status: 503 });

@@ -77,7 +77,11 @@ test("loopback agent authorizes browser callers and streams local responses with
       },
       body: JSON.stringify(body),
     });
-  for (const source of [origin, production]) {
+  for (const source of [
+    origin,
+    production,
+    "https://hulak.munalthapa710.com.np",
+  ]) {
     const pre = await call("pair", undefined, { Origin: source }, "OPTIONS");
     assert.equal(pre.status, 204);
     assert.equal(pre.headers.get("access-control-allow-origin"), source);

@@ -89,8 +89,7 @@ export default endpoint(async (req, res) => {
   if (req.method === "GET") {
     let sso = false;
     if (process.env.RELAY_OIDC_ISSUER) {
-      const config = (await import("../lib/sso.js")).settings();
-      sso = !!config && new URL(config.origin).host === req.headers.host;
+      sso = !!(await import("../lib/sso.js")).siteSettings(req.headers.host);
     }
     return res.json({
       user: info((await session(req))?.data),

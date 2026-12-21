@@ -16,9 +16,9 @@ const key = {
 let claims = {},
   params,
   signer = privateKey;
-function browser() {
+function browser(site = origin) {
   const cookies = new Map();
-  async function call(fn, method, body, url = "/api/sso", host = origin) {
+  async function call(fn, method, body, url = "/api/sso", host = site) {
     const headers = {};
     const res = {
       code: 200,
@@ -111,6 +111,7 @@ test("OIDC authorization code, verified identity, session binding and password l
     if (path === issuer + "/keys") return Response.json({ keys: [key] });
     assert.equal(path, issuer + "/token");
     const grant = new URLSearchParams(opts.body);
+    assert.equal(grant.get("redirect_uri"), origin + "/api/sso");
     assert.equal(grant.get("code"), "abc");
     assert.equal(
       createHash("sha256")
@@ -212,6 +213,11 @@ test("OIDC authorization code, verified identity, session binding and password l
   await acct.start();
   assert.equal(await acct.finish(), "/?sso=success");
   assert.equal((await acct.call(auth, "GET")).data.user.ssoLinked, true);
+  const custom = browser("https://hulak.munalthapa710.com.np");
+  assert.equal((await custom.call(auth, "GET")).data.sso, true);
+  await custom.start();
+  assert.equal(await custom.finish(), "/?sso=success");
+  assert.equal((await custom.call(auth, "GET")).data.user.ssoLinked, true);
 });
 
 test("Google login offers the account selector and only identity scopes on the configured host", async (t) => {
@@ -240,4 +246,12 @@ test("Google login offers the account selector and only identity scopes on the c
   assert.equal(params.get("prompt"), "select_account");
   assert.equal(params.get("scope"), "openid email");
   assert.equal(params.has("client_secret"), false);
+  const custom = browser("https://hulak.munalthapa710.com.np");
+  assert.equal((await custom.call(auth, "GET")).data.google, true);
+  await custom.start();
+  assert.equal(params.get("redirect_uri"), origin + "/api/sso");
+  assert.equal(
+    (await browser("https://untrusted.example").call(auth, "GET")).data.google,
+    false,
+  );
 });

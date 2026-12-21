@@ -2,6 +2,8 @@
 
 ### Account and workbench
 
+The production workspace is [hulak.munalthapa710.com.np](https://hulak.munalthapa710.com.np). Its Vercel alias redirects to this domain, including callback query parameters. Google OAuth keeps the registered Vercel callback URI for both authorization and token exchange. Sign-in transactions are bound to the initiating site. Invitation and recovery links, scheduled demo requests and hosted mock requests use the canonical domain directly. Download the current Desktop Agent to pair from the custom domain.
+
 Open **Log in** or **Sign up** in the header. A guest workspace starts empty. The new request, import and sample actions are independent. Relay uses its own accounts, with email sign-in and Google or SSO where configured. See the [Postman account guide](https://learning.postman.com/docs/getting-started/installation/account/sign-up-for-postman) for the reference flow. A display name is optional. Sign in with email. Stay signed in uses a seven-day cookie for email accounts. Clearing it uses a browser-session cookie.
 
 **Forgot password?** sends a single-use link to an existing password account through Brevo. It expires in 15 minutes, and a newer link replaces it. A successful reset invalidates prior Relay sessions. The account can request one email per minute and three per hour. Production delivery uses the configured Brevo credentials and the fixed Relay production origin. The [Vercel background task](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package#waituntil) allows the same public response for a known or unknown address. Tests use a mock mailbox.
