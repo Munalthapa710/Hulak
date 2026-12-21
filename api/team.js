@@ -1,5 +1,5 @@
-import { checkRows } from "../variables.js";
-import { organize } from "../collections.js";
+import { checkRows } from "../src/lib/variables.js";
+import { organize } from "../src/lib/collections.js";
 import {
   check,
   endpoint,

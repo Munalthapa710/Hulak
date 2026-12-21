@@ -38,7 +38,7 @@ npm run desktop:test
 `verify` runs Node tests, OpenAPI linting, and the production web build. For browser and protocol changes, install Google Chrome and run these commands **after** the build:
 
 ```sh
-node --experimental-test-module-mocks browser.test.mjs
+node --experimental-test-module-mocks tests/browser.test.mjs
 node native-browser.mjs
 ```
 

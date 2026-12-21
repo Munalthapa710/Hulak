@@ -77,7 +77,9 @@ The **Electron desktop app** opens the hosted workspace in a separate window and
 | `npm run desktop` | Launch the Electron shell against the hosted site |
 | `npm run desktop:dist` | Build installers for the current platform in `release/` |
 
-The web app starts in [`src.jsx`](src.jsx). Request construction and collection conversion live in [`core.js`](core.js). See [`api/`](api/) and [`lib/`](lib/) for hosted services, [`desktop/`](desktop/) for Electron, and [`public/relay-agent.mjs`](public/relay-agent.mjs) for the local agent. Some internal names still use **Relay**.
+The web app starts in [`src/main.jsx`](src/main.jsx). Request construction and collection conversion live in [`core.js`](src/lib/core.js). See [`api/`](api/) and [`lib/`](lib/) for hosted services, [`desktop/`](desktop/) for Electron, and [`public/relay-agent.mjs`](public/relay-agent.mjs) for the local agent. Some internal names still use **Relay**.
+
+React components are in [`src/components/`](src/components/), shared application modules are in [`src/lib/`](src/lib/), styles are in [`src/styles/`](src/styles/), and automated tests are in [`tests/`](tests/).
 
 ## Contributing
 

@@ -9,7 +9,7 @@ import {
   importCollection,
   toPostman,
   exportCollection,
-} from "./core.js";
+} from "./src/lib/core.js";
 import { isolatedApi } from "./fixtures/isolated-api.mjs";
 const newman = createRequire(import.meta.url)("newman");
 const fixture = JSON.parse(

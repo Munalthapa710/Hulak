@@ -54,7 +54,7 @@ Save publishes an invalidation over server-sent events. Optional Upstash REST pu
 
 For a separate deployment, follow the [hosting checklist](HOSTING.md). Keep production credentials out of pull requests and CI. For local function development use `vercel dev` with isolated development storage.
 
-GitHub Actions runs npm ci, npm run verify and the two-browser test on main pushes and pull requests. Vercel Git integration builds main for production, independently repeating the unit and integration tests before the Vite build. A failed Vercel build leaves the prior production deployment live. Run node --experimental-test-module-mocks browser.test.mjs after building with Chrome installed. The tests use in-memory storage and a mock mail transport.
+GitHub Actions runs npm ci, npm run verify and the two-browser test on main pushes and pull requests. Vercel Git integration builds main for production, independently repeating the unit and integration tests before the Vite build. A failed Vercel build leaves the prior production deployment live. Run node --experimental-test-module-mocks tests/browser.test.mjs after building with Chrome installed. The tests use in-memory storage and a mock mail transport.
 
 ## Using Relay
 
