@@ -83,7 +83,10 @@ export function inspectSample(line, address, now = Date.now()) {
   );
   const domain =
     fields.get("domain")?.toLowerCase().replace(/^\./, "") || url.hostname;
-  const path = fields.get("path") || "/";
+  const lastSlash = url.pathname.lastIndexOf("/");
+  const defaultPath = lastSlash <= 0 ? "/" : url.pathname.slice(0, lastSlash);
+  const suppliedPath = fields.get("path");
+  const path = suppliedPath?.startsWith("/") ? suppliedPath : defaultPath;
   const secure = fields.has("secure");
   const flags = [];
   if (domain !== url.hostname && !url.hostname.endsWith("." + domain))
