@@ -1493,3 +1493,16 @@ body [role="status"] {
     display: none;
   }
 }
+main > article.closedWorkspace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px;
+}
+.closedWorkspace .row { flex-wrap: wrap; justify-content: center; gap: 8px; }
+.closedWorkspace .hulakLogo { width: 42px; height: 42px; }
+.closedWorkspace h2, .closedWorkspace p { margin: 0; }
+.closedWorkspace p { color: #aaa; }

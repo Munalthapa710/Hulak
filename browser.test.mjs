@@ -782,7 +782,6 @@ try {
   await click(blank, "New request");
   assert.equal(await blank.getByLabel("Request URL").inputValue(), "");
   await blank.setViewportSize({ width: 1280, height: 800 });
-  await click(blank, "Save");
   await blank.reload();
   await blank.getByLabel("Request URL").waitFor();
   assert.equal(await blank.locator(".tree .containerName").count(), 1);
@@ -930,7 +929,7 @@ try {
       );
     }
   }
-  await click(blank, "Save");
+  assert.equal(await blank.getByRole("button", { name: "Save", exact: true }).count(), 0);
   await blank.reload();
   await blank.getByText("Start your workspace").waitFor();
   await blank.close();
@@ -1037,10 +1036,9 @@ try {
   await createFolder("Books", "Inventory");
   await createFolder("Inventory", "Details");
   await createFolder("Books", "Vacant");
-  assert.equal(
-    await library.evaluate(() => localStorage.getItem("relay-v1:tree-v2")),
-    null,
-  );
+  await library.reload();
+  await folderButton("Vacant").waitFor();
+  await folderButton("Details").waitFor();
   await entry("Alpha").dragTo(folderButton("Details"));
   await library
     .locator('.collectionNode[data-level="3"] .entry')
@@ -1100,7 +1098,6 @@ try {
     "Vacant",
   ];
   assert.deepEqual(await treeOrder(library), expectedTree);
-  await click(library, "Save");
   await library.reload();
   await entry("Alpha").waitFor();
   assert.equal(
@@ -1889,6 +1886,17 @@ try {
   await click(a, "Save variables");
   await a.getByRole("dialog").waitFor({ state: "hidden" });
   await a.getByLabel("Request name").fill("Live edit");
+  const sharedBranch = b.locator(".tree .containerName").filter({ hasText: "Team fixture" });
+  await a.getByTitle("New collection", { exact: true }).click();
+  await respondToPopup(a, "Confirm", "Team fixture");
+  await sharedBranch.waitFor({ state: "attached" });
+  assert.notEqual(await b.getByLabel("Request name").inputValue(), "Live edit");
+  await click(a, "Organize Team fixture");
+  await click(a, "Delete collection");
+  await respondToPopup(a);
+  await sharedBranch.waitFor({ state: "detached" });
+  assert.equal(await a.getByLabel("Request name").inputValue(), "Live edit");
+  assert.notEqual(await b.getByLabel("Request name").inputValue(), "Live edit");
   const start = Date.now();
   await click(a, "Save");
   await b.waitForFunction(

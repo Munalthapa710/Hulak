@@ -130,7 +130,7 @@ export function Reviews({ id, role, user, items, version, dirty, social }) {
   return (
     <div className="reviews">
       {error && <p role="alert">{error}</p>}
-      {dirty && <p>Save your workspace before starting a fork or merging.</p>}
+      {dirty && <p>Save edited requests before starting a fork or merging.</p>}
       {fork ? (
         <>
           <b>

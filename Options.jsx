@@ -26,7 +26,7 @@ export function Options({
       </label>
       <p>
         {custom
-          ? "Save the workspace to keep these options with this request."
+          ? "These options apply to this request."
           : "These session defaults apply to requests without overrides."}
       </p>
       <div className="row varOptions">

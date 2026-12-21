@@ -507,6 +507,23 @@ test("Newman parity for duplicate enabled headers and form byte encoding survive
     /header/i,
   );
 });
+test("tree changes retain saved values and omit unrelated request and auth drafts", () => {
+  const a = make("A"), b = make("B"), draft = make("Unsaved import");
+  const base = { ...treeFixture.organize([a, b]), policies: {} };
+  const edited = { ...a, name: "Draft", url: "private value" };
+  const before = treeFixture.organize([edited, b, draft], base.layout);
+  const added = make("Created", "Another collection");
+  const next = treeFixture.organize([edited, draft, added], before.layout);
+  const saved = treeFixture.treeSnapshot(base, before, {
+    ...next, policies: { [a.id]: { auth: { type: "basic" } } },
+  });
+  assert.deepEqual(saved.items, [a, added]);
+  assert.deepEqual(saved.layout[0].children, [a.id]);
+  assert.deepEqual(saved.policies, {});
+  const renamed = treeFixture.renameEntry(next, a.id, "Renamed");
+  const result = treeFixture.treeSnapshot(base, before, { ...renamed, policies: {} });
+  assert.deepEqual(result.items[0], { ...a, name: "Renamed" });
+});
 test("tab saves isolate drafts, preserve unsaved siblings and create only the necessary folder chain", () => {
   const a = make("first"),
     b = make("second"),

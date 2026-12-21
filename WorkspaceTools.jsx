@@ -153,10 +153,7 @@ export function RequestLocation({
       <p>
         The destination determines collection variables and inherited
         authorization. Copies start without local files or session
-        authorization.{" "}
-        {saveAs
-          ? "Saving the copy also saves pending workspace changes."
-          : "Save the workspace to keep changes."}
+        authorization. Other tabs keep their drafts.
       </p>
       <div className="row">
         <button

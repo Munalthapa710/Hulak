@@ -20,7 +20,7 @@ Use **Import** for [Postman environment or globals JSON](https://learning.postma
 
 Relay supports 118 [dynamic variables](https://learning.postman.com/latest-v-12/docs/tests-and-scripts/write-scripts/variables-list) in request templates and in `pm.variables.replaceIn()`. Type `{{$random` to see the available names. The built-in generators use small synthetic datasets and example domains. Their distributions and vocabulary differ from Postman's.
 
-Paste a cURL command in the URL field to preview a new request. The command is parsed locally and never runs in a shell. **Save request as** (Ctrl+Shift+S or Cmd+Shift+S) creates a copy and saves the workspace, including other pending edits. Files and session credentials must be selected again on the copy.
+Paste a cURL command in the URL field to preview a new request. The command is parsed locally and never runs in a shell. **Save request as** (Ctrl+Shift+S or Cmd+Shift+S) creates a copy and leaves other drafts unchanged. Files and session credentials must be selected again on the copy.
 
 ### Coverage
 
@@ -28,7 +28,7 @@ This review covers the local React client, request builder, collection converter
 
 | Workflow | Available in Relay | Remaining differences |
 | --- | --- | --- |
-| Workspace navigation | Nested collections, drag ordering, keyboard and menu moves, favorites, quick search, history, customizable desktop sidebar shortcuts and a Local files view. Right-click a request tab to pin, close other tabs or reopen a closed tab. | Up to 100 folder levels. Folder policies are browser-local. File attachments, pins and closed tabs last for the session. Use Save options to save a single tab without unrelated draft edits. Structural changes can require a full save. |
+| Workspace navigation | Nested collections, drag ordering, keyboard and menu moves, favorites, quick search, history, customizable desktop sidebar shortcuts and a Local files view. Right-click a request tab to pin, close other tabs or reopen a closed tab. | Up to 100 folder levels. Folder policies are browser-local. Collection changes persist immediately. Save applies to the active request. Closing all tabs leaves collections intact. |
 | Request composer | Seven preset methods plus custom methods, path and query tables, bulk editing, switchable header rows, raw Text, JavaScript, JSON, HTML and XML, form, binary and GraphQL bodies | Browser restrictions on verbs, headers and CORS apply. The paired agent and script network broker have independent method restrictions. Repeatable HTTP headers retain all enabled values in order. URL-encoded forms use %20 for spaces and %2B for literal plus signs. |
 | Raw body editing | JSON and XML Beautify with Ctrl+Alt+B, format-specific content types, syntax colors, line numbers, draft 7 JSON Schema checks and JSON comments stripped on send | Schema checks support ordinary variables and stay in memory. Beautify expects strict JSON. XML documents containing a DOCTYPE cannot be formatted. |
 | Authorization and environments | Inherited collection and folder authorization, explicit No Auth, Basic, bearer, API keys, OAuth PKCE, Vault, scope indicators and immediate environment selection | See [authorization details](AUTHORIZATION.md) for PKCE refresh, Digest, AWS Signature and NTLMv2. Cookies and PEM certificates require the latest paired agent. Literal session credentials and local files do not transfer to copies. |

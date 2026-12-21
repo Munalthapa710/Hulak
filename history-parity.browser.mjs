@@ -96,7 +96,7 @@ export async function checkHistoryParity(page, base) {
   await url.fill(draft);
   await list("Get user by ID");
   await url.fill(saved);
-  await menu("Save options", "Save current tab");
+  await click("Save");
   await page.getByText("Request saved", { exact: true }).waitFor();
   await list("List users");
   assert.equal(await url.inputValue(), draft);

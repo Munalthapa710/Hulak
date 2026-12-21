@@ -195,7 +195,7 @@ export function StatusBar({
         <span className="grow" />
         <small>
           <CheckCircle2 />
-          {dirty ? "Unsaved changes" : shared ? sync : "Local workspace"}
+          {dirty ? "Request drafts" : shared ? sync : "Local workspace"}
         </small>
         <button className="mobileAction" onClick={() => choose("Variables")}>
           <Braces />

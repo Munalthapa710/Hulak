@@ -67,7 +67,6 @@ export async function checkCollectionParity(page, base) {
     await request("Revised copy").locator("..").getAttribute("data-level"),
     "2",
   );
-  await click("Save");
   await page.reload();
   await request("Revised copy").waitFor();
   assert.deepEqual(await order(), [
@@ -84,6 +83,28 @@ export async function checkCollectionParity(page, base) {
   await menu.waitFor();
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
+  const url = page.getByLabel("Request URL");
+  await url.fill(base + "/api/demo?draft=1");
+  await page.getByTitle("Close tab", { exact: true }).click();
+  await page.getByText("No open tabs").waitFor();
+  assert.equal(await url.count(), 0);
+  assert.equal(await page.locator(".tree .entry").count(), 4);
+  await click("Reopen closed tab");
+  assert.equal(await url.inputValue(), base + "/api/demo?draft=1");
+  await page.locator(".tabScroll button").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Close tab", exact: true }).click();
+  await request("Route 2").click();
+  assert.equal(await url.inputValue(), base + "/api/demo?draft=1");
+  await page.getByTitle("New collection", { exact: true }).click();
+  await page.locator("dialog.relayConfirm input").fill("New group");
+  await page.locator("dialog.relayConfirm").getByRole("button", { name: "Confirm" }).click();
+  await page.getByTitle("New request", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Organize New group" }).waitFor();
+  assert.equal(await page.getByLabel("Unsaved request").count(), 1);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.reload();
+  await page.getByRole("button", { name: "Organize New group" }).waitFor();
+  assert.equal(await url.inputValue(), base + "/api/demo");
   console.log(
     "Tree actions, natural ordering, keyboard navigation, rename, duplicate and reload passed",
   );

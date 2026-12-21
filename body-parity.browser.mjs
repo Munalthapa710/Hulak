@@ -22,7 +22,7 @@ export async function checkBodyParity(page, base) {
   await page.locator(".badge").filter({ hasText: /^200/ }).waitFor();
   await click("Clear response");
   await click("Save options");
-  await page.getByRole("button", { name: "Save current tab" }).waitFor();
+  await page.getByRole("button", { name: "Save request as" }).waitFor();
   await page.keyboard.press("Escape");
   await click("Request actions");
   await click("Notes");

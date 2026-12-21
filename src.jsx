@@ -29,7 +29,7 @@ import { Jump, JsonExplorer, matches } from "./Navigate.jsx";
 import { Wrench } from "lucide-react";
 import { DesktopTool } from "./DesktopTool.jsx";
 import { agentFetch } from "./desktop.js";
-import { tabSnapshot } from "./collections.js";
+import { tabSnapshot, treeSnapshot } from "./collections.js";
 import { useLocalHistory } from "./local-history.js";
 import { authorizedFetch } from "./authorization.js";
 import { AgentSession } from "./AgentSession.jsx";
@@ -215,7 +215,7 @@ function App({ user }) {
       published = list.filter((v) => v.shared);
     if (shared && JSON.stringify(published) !== JSON.stringify(teamRows)) {
       if (view) throw Error("View only");
-      if (!(await save(false, published)))
+      if (!(await save(false, published, savedDoc)))
         throw Error("Could not save team variables. Review workspace changes.");
       publicRows(published);
     }
@@ -226,7 +226,6 @@ function App({ user }) {
     M("");
     toast("Variables saved");
   }
-  const savedItems = useRef(initial.items);
   const starKey = varKey + ":favorites";
   const [stars, mark] = useState(() => {
       try {
@@ -292,13 +291,27 @@ function App({ user }) {
     [mobile, L] = useState(false),
     [version, W] = useState(""),
     [viewer, Y] = useState(""),
-    [dirty, D] = useState(false),
+    [savedDoc, rememberDoc] = useState(() => ({ ...initial, policies })),
     [sync, Z] = useState("Connecting"),
     [saving, G] = useState(false);
   const timer = useRef(),
     abort = useRef(),
     file = useRef();
-  const savedDoc = useRef({ ...initial, policies });
+  const changedTabs = React.useMemo(() => {
+    const savedById = new Map(savedDoc.items.map((item) => [item.id, item]));
+    const changed = new Set();
+    for (const item of items) {
+      const saved = savedById.get(item.id);
+      if (
+        (item !== saved && JSON.stringify(item) !== JSON.stringify(saved)) ||
+        policies[item.id] !== savedDoc.policies[item.id]
+      ) changed.add(item.id);
+    }
+    return changed;
+  }, [items, savedDoc, policies]);
+  const dirty = changedTabs.size > 0;
+  const [closedTab, rememberClosed] = useState(null);
+  const noTab = active === null;
   const localHistory = useLocalHistory(
     varKey,
     !shared || !!(version && user),
@@ -340,12 +353,9 @@ function App({ user }) {
             Z("Conflict • reload");
             return;
           }
-          set(organize(data.doc.items, data.doc.layout));
-          savedDoc.current = {
-            ...organize(data.doc.items, data.doc.layout),
-            policies: savedDoc.current.policies,
-          };
-          savedItems.current = data.doc.items;
+          const incoming = organize(data.doc.items, data.doc.layout);
+          set(incoming);
+          rememberDoc({ ...incoming, policies });
           publicRows(
             (data.doc.variables || []).map((v) => ({
               ...v,
@@ -367,8 +377,7 @@ function App({ user }) {
             abort.current?.abort();
             M("");
             set(organize([]));
-            savedItems.current = [];
-            savedDoc.current = organize([]);
+            rememberDoc({ ...organize([]), policies: {} });
             Examples({});
             H([]);
             setSnapshots([]);
@@ -441,8 +450,19 @@ function App({ user }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   function configure(id, patch) {
-    setPolicies((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
-    if (!view) D(true);
+    const next = { ...policies, [id]: { ...policies[id], ...patch } };
+    if (id.startsWith("folder:")) {
+      const snapshot = { ...savedDoc, policies: { ...savedDoc.policies, [id]: next[id] } };
+      try {
+        persistLocal(snapshot);
+        rememberDoc(snapshot);
+      } catch (e) {
+        toast(e.message);
+        return false;
+      }
+    }
+    setPolicies(next);
+    return true;
   }
   async function approveMove(next, copyOf) {
     return (
@@ -455,7 +475,14 @@ function App({ user }) {
   function update(next, tree = layout) {
     if (view || saving) return;
     set(organize(next, tree));
-    D(true);
+  }
+  async function commitTree(next, nextPolicies = policies) {
+    if (view || saving) return false;
+    const snapshot = treeSnapshot(savedDoc, doc, { ...next, policies: nextPolicies });
+    if (!(await save(false, teamRows, snapshot))) return false;
+    set(next);
+    setPolicies(nextPolicies);
+    return true;
   }
   async function deleteCollection(root) {
     if (view || saving || !layout.includes(root)) return false;
@@ -467,7 +494,7 @@ function App({ user }) {
       );
     if (
       !(await confirmDialog(
-        `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? Save the workspace to keep this change.`,
+        `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? This cannot be undone.`,
       ))
     )
       return false;
@@ -475,11 +502,8 @@ function App({ user }) {
     const keep = (id) => !removed.has(id);
     const prune = (prev) =>
       Object.fromEntries(Object.entries(prev).filter(([id]) => keep(id)));
-    update(
-      remaining,
-      layout.filter((node) => node.id !== root.id),
-    );
-    setPolicies(prune);
+    const next = organize(remaining, layout.filter((node) => node.id !== root.id));
+    if (!(await commitTree(next, prune(policies)))) return false;
     setFiles(prune);
     R(prune);
     setSnapshots((list) => list.filter((item) => keep(item.id)));
@@ -487,16 +511,17 @@ function App({ user }) {
     setSchemas(prune);
     C((prev) => prev.filter(keep));
     setTabs((prev) => prev.filter(keep));
-    if (!keep(r.id)) {
-      select(remaining[0]?.id);
+    if (!noTab && !keep(r.id)) {
+      const nextId = tabs.filter(keep).at(-1) ?? null;
+      select(nextId);
       T("Params");
       O("Body");
       expandPane(false);
-      if (remaining.length) reveal(remaining[0].id);
+      if (nextId) reveal(nextId);
     }
     F("");
     filterStars(false);
-    toast("Collection removed. Save to keep this change.");
+    toast("Collection removed.");
     return true;
   }
   async function place(next, item, parentId, copyOf) {
@@ -507,10 +532,9 @@ function App({ user }) {
     if (copyOf && policies[copyOf]?.auth) {
       const auth = portableAuth(policies[copyOf].auth);
       nextPolicies = { ...policies, [item.id]: { auth } };
-      configure(item.id, { auth });
       if (auth?.required) toast("Copy needs its own session credentials.");
     }
-    update(after.items, after.layout);
+    if (!(await commitTree(after, nextPolicies))) return false;
     reveal(item.id, after.layout);
     return { ...after, policies: nextPolicies };
   }
@@ -526,7 +550,7 @@ function App({ user }) {
     toggleSendOptions(false);
     reveal(i.id);
     expandPane(false);
-    setTabs((prev) => [...new Set([...prev, r?.id, i.id].filter(Boolean))]);
+    setTabs((prev) => [...new Set([...prev, !noTab && r?.id, i.id].filter(Boolean))]);
     Q(null);
     select(i.id);
     T("Params");
@@ -541,24 +565,29 @@ function App({ user }) {
     filterStars(false);
     S("Collections");
   }
-  const activePolicies = policies;
   async function saveTab() {
     try {
       const next = tabSnapshot(
-        savedDoc.current,
+        savedDoc,
         { items, layout, policies },
         r,
       );
-      await save(false, teamRows, next, true);
+      if (await save(false, teamRows, next)) toast("Request saved");
     } catch (e) {
       toast(e.message);
     }
+  }
+  function persistLocal({ items, layout, policies }) {
+    const portable = savedPolicies(layout, policies);
+    if (shared) localStorage.setItem(varKey + ":policies", JSON.stringify(portable));
+    else localStorage.setItem(treeKey, JSON.stringify({
+      version: 2, items, layout, policies: portable,
+    }));
   }
   async function save(
     create = false,
     published = teamRows,
     snapshot = { items, layout, policies },
-    single = false,
   ) {
     const { items, layout, policies } = snapshot;
     try {
@@ -578,16 +607,7 @@ function App({ user }) {
           "Move sensitive headers into private variables before sharing.",
         );
       G(true);
-      if (!shared)
-        localStorage.setItem(
-          treeKey,
-          JSON.stringify({
-            version: 2,
-            items,
-            layout,
-            policies: savedPolicies(layout, policies),
-          }),
-        );
+      if (!shared) persistLocal(snapshot);
       if (shared || create) {
         const data = await team(
           create ? "POST" : "PUT",
@@ -598,27 +618,18 @@ function App({ user }) {
           layout,
         );
         if (create) {
-          D(false);
+          rememberDoc(snapshot);
           location.replace(root + "/#team/" + data.id);
           return;
         }
         W(data.version);
         Z("Synced");
       }
-      if (shared)
-        localStorage.setItem(
-          varKey + ":policies",
-          JSON.stringify(savedPolicies(layout, policies)),
-        );
-      savedItems.current = items;
-      savedDoc.current = snapshot;
-      D(
-        single &&
-          (JSON.stringify(doc.items) !== JSON.stringify(items) ||
-            JSON.stringify(doc.layout) !== JSON.stringify(layout) ||
-            JSON.stringify(activePolicies) !== JSON.stringify(policies)),
-      );
-      toast(single ? "Request saved" : "Workspace saved");
+      rememberDoc(snapshot);
+      if (shared) {
+        try { persistLocal(snapshot); }
+        catch { toast("Team updated. Local settings could not be stored."); }
+      }
       return true;
     } catch (e) {
       toast(e.message);
@@ -986,9 +997,9 @@ function App({ user }) {
           )
         )
           updated.push(row);
-      persist(updated);
-      personal(updated);
-      setPolicies((prev) => ({ ...savedActive(prev), ...added }));
+      if (shared && !(await confirmDialog(
+        "Import these requests into the team workspace now? Check the file for private values before sharing.",
+      ))) return;
       function savedActive(prev) {
         return Object.fromEntries(
           entries(layout)
@@ -996,7 +1007,12 @@ function App({ user }) {
             .map((e) => [e.id, prev[e.id]]),
         );
       }
-      update([...items, ...list], [...layout, ...imported.layout]);
+      if (!(await commitTree(
+        organize([...items, ...list], [...layout, ...imported.layout]),
+        { ...savedActive(policies), ...added },
+      ))) return;
+      persist(updated);
+      personal(updated);
       if (imported.examples)
         Examples((prev) => ({ ...prev, ...imported.examples }));
       if (list.length) open(list[0]);
@@ -1006,7 +1022,7 @@ function App({ user }) {
       toast(
         Object.keys(added).length
           ? "Imported scope settings. Literal credentials omitted. Review Auth before sending."
-          : "Imported • check for secrets before saving",
+          : "Collection imported.",
       );
     } catch (e) {
       toast(
@@ -1036,13 +1052,14 @@ function App({ user }) {
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         M("Quick search");
-      } else if (e.key === "Enter") {
+      } else if (noTab) return;
+      else if (e.key === "Enter") {
         e.preventDefault();
         if (!busy) send(r);
       } else if (e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (!view && e.shiftKey) M("Save request as");
-        else if (!view) save();
+        else if (!view) saveTab();
       } else if (e.key.toLowerCase() === "d" && !view) {
         e.preventDefault();
         duplicate();
@@ -1146,15 +1163,6 @@ function App({ user }) {
             <p className="welcomeLead">
               Build your first HTTP request or import an existing API.
             </p>
-            {dirty && (
-              <button
-                className="outline"
-                disabled={saving}
-                onClick={() => save()}
-              >
-                <Save /> Save
-              </button>
-            )}
             <button
               className="welcomeAction"
               aria-label="New request"
@@ -1279,7 +1287,6 @@ function App({ user }) {
         v.key === key && !v.disabled ? { ...v, value } : v,
       );
       configure(target, { variables });
-      toast("Folder value applied. Save workspace to keep it.");
       return;
     }
     const next = [...rows];
@@ -1327,6 +1334,11 @@ function App({ user }) {
   );
   const recent = history.filter((i) => matches(i, filter));
   function choose(name) {
+    if (noTab && ["Scripts", "Request settings", "cURL", "Documentation"].includes(name)) {
+      M("");
+      toast("Open a request first.");
+      return;
+    }
     if (name === "Scripts") {
       T("Scripts");
       M("");
@@ -1386,11 +1398,8 @@ function App({ user }) {
           policies={policies}
           close={() => editScope(null)}
           apply={(patch) => {
-            configure(editingScope, patch);
+            if (!configure(editingScope, patch)) return;
             editScope(null);
-            toast(
-              "Settings applied. Save to keep references and ordinary variables.",
-            );
           }}
         />
       )}
@@ -1455,7 +1464,7 @@ function App({ user }) {
           </button>
         )}
       </header>
-      <main className={hiddenSidebar ? "sidebarHidden" : ""}>
+      <main className={hiddenSidebar ? "sidebarHidden" : ""} inert={saving}>
         <ActivityRail
           storageKey={varKey}
           hidden={hiddenSidebar}
@@ -1649,7 +1658,7 @@ function App({ user }) {
                 {...{
                   doc,
                   nodes,
-                  r,
+                  r: noTab ? null : r,
                   filtered,
                   collapsed,
                   stars,
@@ -1664,7 +1673,7 @@ function App({ user }) {
                 configure={editScope}
                 commit={async (next) => {
                   if (!(await approveMove(next))) return false;
-                  update(next.items, next.layout);
+                  return commitTree(next);
                 }}
               />
             )}
@@ -1689,6 +1698,29 @@ function App({ user }) {
             </button>
           </footer>
         </aside>
+        {noTab ? (
+          <article className="closedWorkspace">
+            <img className="hulakLogo" src={hulakLogo} alt="" />
+            <h2>No open tabs</h2>
+            <p>Open a request from Collections or search your workspace.</p>
+            <div className="row">
+              {!view && (
+                <button className="primary" onClick={() => add("My collection")}>
+                  <Plus /> New request
+                </button>
+              )}
+              {items.some((item) => item.id === closedTab) && (
+                <button className="outline" onClick={() => open(items.find((item) => item.id === closedTab))}>
+                  Reopen closed tab
+                </button>
+              )}
+              <button className="outline" onClick={() => M("Quick search")}>
+                <Search /> Quick search
+              </button>
+            </div>
+          </article>
+        ) : (
+        <>
         <RequestAssist
           context={variableContext}
           tab={tab}
@@ -1696,7 +1728,13 @@ function App({ user }) {
         >
           <div className="workTabs">
             <RequestTabs
-              savedItems={savedItems.current}
+              changedTabs={changedTabs}
+              closeLast={() => {
+                rememberClosed(r.id);
+                select(null);
+                expandPane(false);
+                toggleSendOptions(false);
+              }}
               {...{ items, r, tabs, setTabs, open, view, duplicate }}
               add={(group) => add(group, currentFolder?.id)}
               docs={() => M("Documentation")}
@@ -1790,8 +1828,8 @@ function App({ user }) {
                   aria-label="Save"
                   className="outline"
                   disabled={saving}
-                  title="Save workspace (Ctrl+S)"
-                  onClick={() => save()}
+                  title="Save current request (Ctrl+S)"
+                  onClick={saveTab}
                 >
                   <Save />
                   <span>Save</span>
@@ -1802,9 +1840,6 @@ function App({ user }) {
                   className="saveAsShortcut"
                   disabled={saving}
                 >
-                  <button onClick={() => saveTab()}>
-                    <Save /> Save current tab
-                  </button>
                   <button
                     onClick={() => M("Save request as")}
                     aria-label="Save request as"
@@ -1856,8 +1891,15 @@ function App({ user }) {
                     disabled={saving || items.length === 1}
                     className="dangerAction"
                     onClick={async () => {
-                      if (await confirmDialog("Remove this request?"))
-                        update(items.filter((i) => i !== r));
+                      if (!(await confirmDialog("Remove this request?"))) return;
+                      const next = organize(items.filter((i) => i !== r), layout);
+                      const nextPolicies = { ...policies };
+                      delete nextPolicies[r.id];
+                      if (!(await commitTree(next, nextPolicies))) return;
+                      const remaining = tabs.filter((id) => id !== r.id);
+                      setTabs(remaining);
+                      select(remaining.at(-1) ?? null);
+                      expandPane(false);
                     }}
                   >
                     <Trash2 /> Delete request
@@ -2407,6 +2449,8 @@ function App({ user }) {
             <SlidersHorizontal />
           </button>
         </nav>
+        </>
+        )}
       </main>
       <StatusBar
         hidden={hiddenSidebar}
@@ -2497,8 +2541,6 @@ function App({ user }) {
                     duplicate ? r.id : undefined,
                   );
                   if (!placed) return;
-                  if (modal === "Save request as")
-                    await save(false, teamRows, placed);
                   S("Collections");
                   F("");
                   filterStars(false);

@@ -8,8 +8,35 @@ export const folder = (name) => ({
 export const nodeId = (node) => (typeof node === "string" ? node : node.id);
 export const maxDepth = 100;
 
-// Apply only the active tab to the last committed tree. Other edits, including
-// deleted requests, remain drafts until a full workspace save.
+// A tree operation commits membership, order and explicit renames, never the
+// unfinished contents of an existing tab (including an unsaved cURL import).
+export function treeSnapshot(base, before, next) {
+  const original = new Map(base.items.map((i) => [i.id, i]));
+  const drafts = new Map(before.items.map((i) => [i.id, i]));
+  const items = [];
+  for (const item of next.items) {
+    const draft = drafts.get(item.id);
+    const saved = original.get(item.id);
+    if (!draft) items.push(item);
+    else if (saved) {
+      const name = draft.name !== item.name ? item.name : saved.name;
+      items.push(name === saved.name && item.group === saved.group
+        ? saved
+        : { ...saved, name, group: item.group });
+    }
+  }
+  const tree = organize(items, next.layout);
+  const policies = {};
+  for (const { id, node } of entries(tree.layout)) {
+    const source = typeof node === "string" && drafts.has(id)
+      ? base.policies
+      : next.policies;
+    if (Object.hasOwn(source, id)) policies[id] = source[id];
+  }
+  return { ...tree, policies };
+}
+
+// Apply only the active tab to the last committed tree.
 export function tabSnapshot(base, current, request) {
   const path = entries(current.layout).find(
     (e) => e.id === request.id,
@@ -19,7 +46,7 @@ export function tabSnapshot(base, current, request) {
   const saved = entries(layout);
   const original = saved.find((e) => e.id === request.id);
   if (original && original.parent.id !== path.at(-1).id)
-    throw Error("Save the workspace to apply folder moves first.");
+    throw Error("Request location changed. Check its folder and try again.");
   let list = layout;
   const policies = { ...base.policies };
   for (const folder of path) {
@@ -29,14 +56,14 @@ export function tabSnapshot(base, current, request) {
         saved.some((x) => x.id === folder.id) ||
         (list === layout && layout.some((x) => x.name === folder.name))
       )
-        throw Error("Save the workspace to apply folder changes first.");
+        throw Error("Folder conflict. Check the collection and try again.");
       target = { ...folder, children: [] };
       list.push(target);
       if (current.policies?.[folder.id])
         policies[folder.id] = current.policies[folder.id];
     }
     if (target.name !== folder.name)
-      throw Error("Save the workspace to apply folder renames first.");
+      throw Error("Folder name changed. Check the collection and try again.");
     list = target.children;
   }
   if (!original) list.push(request.id);

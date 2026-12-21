@@ -182,7 +182,8 @@ export function Params({ r, view, change, pathParams }) {
   );
 }
 export function RequestTabs({
-  savedItems,
+  changedTabs,
+  closeLast,
   items,
   r,
   tabs,
@@ -205,8 +206,8 @@ export function RequestTabs({
   );
   function closeIds(list) {
     const next = ids.filter((id) => !list.includes(id));
-    if (!next.length) return;
-    if (!next.includes(r.id))
+    if (!next.length) closeLast();
+    else if (!next.includes(r.id))
       open(
         next.includes(current?.id)
           ? current
@@ -285,7 +286,7 @@ export function RequestTabs({
                 {pinned.includes(id) && <Pin aria-label="Pinned" />}
                 <em className={i.method}>{i.method}</em>
                 <span>{i.name}</span>
-                {!savedItems.includes(i) && (
+                {changedTabs.has(id) && (
                   <span
                     className="unsavedDot"
                     aria-label="Unsaved request"
@@ -293,7 +294,7 @@ export function RequestTabs({
                   />
                 )}
               </button>
-              {ids.length > 1 && !pinned.includes(id) && (
+              {!pinned.includes(id) && (
                 <button title="Close tab" onClick={() => closeIds([id])}>
                   <X />
                 </button>
@@ -333,7 +334,7 @@ export function RequestTabs({
           </button>
           <button
             role="menuitem"
-            disabled={ids.length === 1 || pinned.includes(current.id)}
+            disabled={pinned.includes(current.id)}
             onClick={() => closeIds([current.id])}
           >
             Close tab

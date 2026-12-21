@@ -82,7 +82,7 @@ export function InlineSettings({
       <div className="row">
         <small>
           {custom
-            ? "Save the workspace to keep these overrides."
+            ? "These overrides apply to this request."
             : "Using session defaults"}
         </small>
         <span className="grow" />
