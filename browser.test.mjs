@@ -176,7 +176,7 @@ async function checkAccountFlow(page, base) {
   if (process.env.RELAY_UI_CHECK)
     await page.screenshot({ path: "relay-home-check.png" });
   await click(page, "Sign up");
-  await page.getByText("Create your Relay account", { exact: true }).waitFor();
+  await page.getByText("Create your Hulak account", { exact: true }).waitFor();
   await page.getByLabel("Full name").fill("Test Account");
   await page.getByLabel("Username", { exact: true }).fill("demo.test-reader");
   const email = "browser-recovery@example.org";
@@ -196,7 +196,7 @@ async function checkAccountFlow(page, base) {
   await page.getByText("@demo.test-reader", { exact: true }).waitFor();
   await click(page, "Log out");
   await click(page, "Log in / Register");
-  await page.getByText("Sign in to Relay", { exact: true }).waitFor();
+  await page.getByText("Sign in to Hulak", { exact: true }).waitFor();
   if (process.env.RELAY_UI_CHECK)
     await page.screenshot({ path: "relay-login-check.png" });
   await page.setViewportSize({ width: 390, height: 790 });
@@ -211,7 +211,7 @@ async function checkAccountFlow(page, base) {
     true,
   );
   const message = outbox.find(
-    (m) => m.to === email && m.subject === "Reset your Relay password",
+    (m) => m.to === email && m.subject === "Reset your Hulak password",
   );
   assert.ok(message);
   const link = message.text.match(/#reset\/[a-f0-9]{64}\/[a-f0-9]{64}/)[0];
@@ -673,6 +673,9 @@ try {
     .click();
   await probe.getByLabel("Response timing").hover();
   await probe.getByText("Waiting for headers").waitFor();
+  await click(probe, "Scripts");
+  await click(probe, "Post-response");
+  await probe.getByLabel("Post-response script").fill("");
   let unsafe = 0;
   probe.on("request", (req) => {
     if (req.url().includes("/api/forbidden-preview")) unsafe++;
@@ -733,6 +736,30 @@ try {
   await demoPage.getByLabel("Request URL").waitFor();
   assert.equal(automatic, 0);
   assert.equal(await demoPage.locator(".tree .containerName").count(), 2);
+  const tokenPage = await browser.newPage();
+  tokenPage.setDefaultTimeout(10000);
+  await tokenPage.goto(base);
+  await click(tokenPage, "Import Sample Collection");
+  await tokenPage.route("**/api/demo?token-fixture=1", async (route) => {
+    await route.fulfill({ json: { access_token: "fixture-access-token" } });
+  });
+  await tokenPage.getByLabel("Request URL").fill(base + "/api/demo?token-fixture=1");
+  await click(tokenPage, "Scripts");
+  await click(tokenPage, "Post-response");
+  await tokenPage.getByLabel("Post-response script").fill(
+    'var res = JSON.parse(responseBody);\npm.collectionVariables.set("TOKEN", res.access_token);',
+  );
+  await click(tokenPage, "Send");
+  await respondToPopup(tokenPage);
+  await tokenPage.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  await tokenPage.getByLabel("Post-response script").fill("");
+  await tokenPage.locator("article > .tabs").getByRole("button", { name: "Headers", exact: true }).click();
+  await tokenPage.getByLabel("Header key 1").fill("Authorization");
+  await tokenPage.getByLabel("Header value 1").fill("Bearer {{TOKEN}}");
+  const tokenRequest = tokenPage.waitForRequest(base + "/api/demo?token-fixture=1");
+  await click(tokenPage, "Send");
+  assert.equal((await tokenRequest).headers().authorization, "Bearer fixture-access-token");
+  await tokenPage.close();
   const blank = await browser.newPage({
     viewport: { width: 390, height: 844 },
   });
@@ -1222,7 +1249,7 @@ try {
   await click(scoped, "Edit missing");
   await hint.getByLabel("Variable scope").selectOption("Collection");
   await hint.getByLabel("Value for missing").fill(base);
-  await click(scoped, "Save variable");
+  await fieldURL.click();
   await hoverToken(scoped, "missing");
   await hint.getByText("Collection", { exact: true }).waitFor();
   await hint.getByText(base, { exact: true }).waitFor();
@@ -1236,6 +1263,15 @@ try {
   await hint.getByLabel("Value for missing").press("Escape");
   await hoverToken(scoped, "missing");
   await hint.getByText(base + "/v2", { exact: true }).waitFor();
+  await fieldURL.fill("{{missing}}/api/demo");
+  await hoverToken(scoped, "missing");
+  await click(scoped, "Edit missing");
+  await hint.getByLabel("Value for missing").fill(base);
+  const autoSavedRequest = scoped.waitForRequest(base + "/api/demo");
+  await click(scoped, "Send");
+  await autoSavedRequest;
+  await scoped.getByRole("button", { name: "Send", exact: true }).waitFor();
+  observations.pop();
   await fieldURL.fill(originalURL);
   await sendScoped();
   assert.deepEqual(observations.pop(), ["inner", "Bearer dummy-only"]);
@@ -1649,6 +1685,9 @@ try {
     .locator(".code")
     .getByText(/Successful response/)
     .waitFor();
+  await click(a, "Scripts");
+  await click(a, "Post-response");
+  await a.getByLabel("Post-response script").fill("");
   console.log(
     "Advanced tools, monitor, two-step flow and isolated script passed",
   );
@@ -1814,7 +1853,7 @@ try {
   const invitationEmail = outbox.find(
     (m) =>
       m.to === "member@example.org" &&
-      m.subject === "Invitation to a Relay API workspace",
+      m.subject === "Invitation to a Hulak API workspace",
   );
   assert.ok(invitationEmail);
   await b.goto(base + "/" + invitationEmail.text.match(/#invite\/\S+/)[0]);

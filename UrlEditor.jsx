@@ -19,8 +19,13 @@ export function ValueField({
   );
   const [error, report] = useState("");
   const [busy, setBusy] = useState(false);
+  const cancelled = useRef(false);
+  const saving = useRef(false);
   async function save() {
-    if (busy || readOnly) return;
+    if (saving.current || readOnly || draft === null) return;
+    if (draft === (info.raw ?? "") && !info.missing) return;
+    if (info.missing && !draft) return;
+    saving.current = true;
     setBusy(true);
     try {
       const target = info.missing
@@ -37,6 +42,7 @@ export function ValueField({
     } catch (e) {
       report(e.message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -74,11 +80,22 @@ export function ValueField({
             report("");
           }}
           onKeyDown={(e) => {
+            if (e.key === "Escape") cancelled.current = true;
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
               e.stopPropagation();
               save();
             }
+          }}
+          onBlur={(e) => {
+            if (cancelled.current) return;
+            if (
+              e.relatedTarget?.closest(
+                "#urlValueHint, select[aria-label='Variable scope']",
+              )
+            )
+              return;
+            save();
           }}
         />
         <button
@@ -192,7 +209,11 @@ export function UrlEditor({
   }, [r.url, r.id, r.group, env]);
   useEffect(() => {
     function outside(e) {
-      if (!ref.current?.contains(e.target)) hide();
+      if (
+        !ref.current?.contains(e.target) &&
+        !ref.current?.querySelector(".urlHint:focus-within")
+      )
+        hide();
     }
     window.addEventListener("pointerdown", outside);
     window.addEventListener("resize", hide);

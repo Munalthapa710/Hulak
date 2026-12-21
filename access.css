@@ -80,6 +80,16 @@ body .dialog .relayAccess {
 .accessBrand {
   margin-bottom: 6px;
 }
+.accessBrand .hulakLogo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+.welcomeMark .hulakLogo {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+}
 .accessBrand i,
 .welcomeMark {
   height: 35px;

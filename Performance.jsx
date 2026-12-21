@@ -75,7 +75,7 @@ export function Performance({ r }) {
   return (
     <div className="relayPanel relayPerf">
       <p>
-        Measure parallel GET requests from this browser. Use Relay’s demo or a
+        Measure parallel GET requests from this browser. Use Hulak’s demo or a
         loopback server you control. Credentials and redirects are disabled.
         Closing this tool stops the run.
       </p>

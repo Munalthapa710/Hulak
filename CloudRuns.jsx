@@ -149,7 +149,7 @@ export function CloudRuns({ user, login }) {
     <div className="relayPanel">
       <p>
         Vercel runs concurrent GET requests without cookies, redirects or
-        private variables. Choose the Relay demo, one of your active GET mocks
+        private variables. Choose the Hulak demo, one of your active GET mocks
         or an operator-approved endpoint.
       </p>
       {error && <p role="alert">{error}</p>}

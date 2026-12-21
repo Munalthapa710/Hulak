@@ -14,7 +14,7 @@ export default endpoint(async (req, res) => {
     check(
       req.headers.origin === c.origin,
       403,
-      "Start from the Relay account menu.",
+      "Start from the Hulak account menu.",
     );
     const user = await session(req);
     check(

@@ -370,13 +370,13 @@ export function AuthEditor({
       )}
       {settings.type === "digest" && (
         <p>
-          Relay retries once after a Digest challenge. The browser needs access
+          Hulak retries once after a Digest challenge. The browser needs access
           to the WWW-Authenticate header.
         </p>
       )}
       {settings.type === "awsv4" && (
         <p>
-          Relay signs request headers with AWS Signature Version 4 at send time.
+          Hulak signs request headers with AWS Signature Version 4 at send time.
         </p>
       )}
       {settings.type === "oauth2" &&

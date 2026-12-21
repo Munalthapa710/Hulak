@@ -123,7 +123,7 @@ export function OAuthTool({ onToken }) {
       "popup,width=540,height=720",
     );
     if (!popup) {
-      E("Allow pop-ups for Relay and try again.");
+      E("Allow pop-ups for Hulak and try again.");
       return;
     }
     popup.opener = null;
@@ -182,7 +182,7 @@ export function OAuthTool({ onToken }) {
       </strong>
       <p>
         Register this redirect URI with a public OAuth client. The token
-        endpoint must allow browser requests from Relay.
+        endpoint must allow browser requests from Hulak.
       </p>
       <label>
         Redirect URI
@@ -237,7 +237,7 @@ export function OAuthTool({ onToken }) {
         Auto-refresh token before sending
       </label>
       <p>
-        Relay keeps tokens in memory for this request until reload. Auto-refresh
+        Hulak keeps tokens in memory for this request until reload. Auto-refresh
         requires a refresh token and an expiry from the provider.
       </p>
       {error && <p role="alert">{error}</p>}

@@ -3,7 +3,6 @@ import React, { useState, useEffect } from "react";
 import {
   UserRound,
   Mail,
-  Zap,
   Eye,
   EyeOff,
   Users,
@@ -27,9 +26,9 @@ const signInMessages = new Map([
   ],
   [
     "link",
-    "That email already has a Relay account. Log in with your password, then select Link single sign-on in Account.",
+    "That email already has a Hulak account. Log in with your password, then select Link single sign-on in Account.",
   ],
-  ["linked", "Single sign-on linked to your Relay account."],
+  ["linked", "Single sign-on linked to your Hulak account."],
 ]);
 export async function request(path, body) {
   const result = await fetch(
@@ -99,7 +98,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
       if (!user && forgot) {
         await request("/api/auth", { action: "forgot", email });
         inform(
-          "If a Relay password account matches this email, a reset link will arrive shortly. Check your spam folder too.",
+          "If a Hulak password account matches this email, a reset link will arrive shortly. Check your spam folder too.",
         );
         B(false);
         return;
@@ -150,7 +149,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
             <div>
               <strong>{user.name || user.email}</strong>
               {user.username && <small>@{user.username}</small>}
-              <small>{user.name ? user.email : "Relay account"}</small>
+              <small>{user.name ? user.email : "Hulak account"}</small>
             </div>
           </div>
           {inviting && (
@@ -185,22 +184,20 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
         </>
       ) : (
         <>
-          <div className="accessBrand" aria-label="Relay">
-            <i>
-              <Zap fill="currentColor" />
-            </i>
+          <div className="accessBrand" aria-label="Hulak">
+            <img className="hulakLogo" src="/hulak-logo.png" alt="" />
           </div>
           <div className="accessHeading">
             <h2>
               {register
-                ? "Create your Relay account"
+                ? "Create your Hulak account"
                 : forgot
                   ? "Reset your password"
                   : reset
                     ? "Create a new password"
                     : inviting
-                      ? "Join your Relay team"
-                      : "Sign in to Relay"}
+                      ? "Join your Hulak team"
+                      : "Sign in to Hulak"}
             </h2>
             {!forgot && !reset && !inviting && (
               <button
@@ -217,7 +214,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
             <p>Use the email address that received your invitation.</p>
           )}
           {forgot && !notice && (
-            <p>Enter your Relay account email to get a one-time reset link.</p>
+            <p>Enter your Hulak account email to get a one-time reset link.</p>
           )}
           {notice && (
             <p className="accessNotice" aria-live="polite">
@@ -385,7 +382,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
       {!user && (forgot || reset || inviting) && (
         <div className="accessSwitch">
           {mode === "login"
-            ? "New to Relay?"
+            ? "New to Hulak?"
             : register
               ? "Already have an account?"
               : ""}
@@ -492,11 +489,11 @@ export function Session({ App }) {
       })
       .catch(() => U(null));
   }, []);
-  if (user === undefined) return <center>Opening Relay…</center>;
+  if (user === undefined) return <center>Opening Hulak…</center>;
   if (recovering)
     return (
       <div className="overlay">
-        <div className="dialog" role="dialog" aria-label="Relay account">
+        <div className="dialog" role="dialog" aria-label="Hulak account">
           <Account user={null} />
         </div>
       </div>
@@ -517,7 +514,7 @@ export function Session({ App }) {
     return (
       <div className="overlay">
         <div className="dialog">
-          {user && <strong>Relay</strong>}
+          {user && <strong>Hulak</strong>}
           <Account user={user} />
         </div>
       </div>

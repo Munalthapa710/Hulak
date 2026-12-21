@@ -41,7 +41,7 @@ export function Monitor({ monitor, r }) {
   return (
     <div className="relayPanel">
       <p>
-        Check a public GET endpoint while Relay is open. Checks omit cookies and
+        Check a public GET endpoint while Hulak is open. Checks omit cookies and
         credentials. Browser background throttling and CORS can affect results.
       </p>
       <form

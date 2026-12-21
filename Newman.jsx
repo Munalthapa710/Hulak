@@ -3,7 +3,7 @@ export function Newman({ download, copy }) {
   const [report, R] = useState(null),
     [error, E] = useState("");
   const cmd =
-    "npx newman@6.2.3 run Relay.postman_collection.json --timeout 60000 --no-insecure-file-read --reporters cli,json --reporter-json-export relay-results.json";
+    "npx newman@6.2.3 run Hulak.postman_collection.json --timeout 60000 --no-insecure-file-read --reporters cli,json --reporter-json-export relay-results.json";
   async function load(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -41,7 +41,7 @@ export function Newman({ download, copy }) {
       <p>
         Run the exported workspace with Postman's Newman runtime on your
         machine. Review every script, URL and payload first. Newman can make
-        network requests and read local data. Relay never runs the command
+        network requests and read local data. Hulak never runs the command
         automatically.
       </p>
       <button className="outline" onClick={download}>
@@ -50,7 +50,7 @@ export function Newman({ download, copy }) {
       <p>
         From the download folder with Node.js installed, run the following
         command. Supply a reviewed environment file with the -e option if
-        needed. Private variables, Vault, authorization settings and Relay-only
+        needed. Private variables, Vault, authorization settings and Hulak-only
         checks are excluded.
       </p>
       <code>{cmd}</code>

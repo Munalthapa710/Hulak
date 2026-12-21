@@ -37,6 +37,9 @@ import {
   runArmedScript,
   scriptContext,
   applyScriptChanges,
+  sourceFor,
+  isArmed,
+  armScript,
 } from "./scripting.js";
 import { CloudRuns } from "./CloudRuns.jsx";
 import { Newman } from "./Newman.jsx";
@@ -97,7 +100,6 @@ import { paramsFor, editUrl } from "./query-params.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Zap,
   Plus,
   Link2,
   NotebookPen,
@@ -664,6 +666,25 @@ function App({ user }) {
     toggleSendOptions(false);
     B(true);
     O("Body");
+    const pendingScripts = iteration.runState
+      ? []
+      : ["pre", "post"].filter(
+          (phase) => sourceFor(i, phase).trim() && !isArmed(i, phase),
+        );
+    if (pendingScripts.length) {
+      const approved = await confirmDialog(
+        "Run the " +
+          pendingScripts
+            .map((phase) => (phase === "pre" ? "pre-request" : "post-response"))
+            .join(" and ") +
+          " script once for this send? Review the script in the Scripts tab first. Scripts can read variables and responses and change session values. Cancel stops this send.",
+      );
+      if (!approved) {
+        B(false);
+        return;
+      }
+      for (const phase of pendingScripts) armScript(i, phase, true);
+    }
     const controller = new AbortController();
     abort.current = controller;
     const options = requestSettings(i, settings);
@@ -954,7 +975,7 @@ function App({ user }) {
       a.download =
         (single
           ? selectedRoot.name.replace(/[^\w -]/g, "_").slice(0, 90)
-          : "Relay") + ".postman_collection.json";
+          : "Hulak") + ".postman_collection.json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     } catch (e) {
@@ -1101,10 +1122,8 @@ function App({ user }) {
       <>
         <header>
           <b className="brand">
-            <i>
-              <Zap fill="white" />
-            </i>
-            Relay
+            <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+            Hulak
           </b>
           <span>Personal workspace</span>
           <span className="grow" />
@@ -1154,7 +1173,7 @@ function App({ user }) {
           </div>
           <div className="emptyHome">
             <div className="welcomeMark">
-              <Zap fill="white" />
+              <img className="hulakLogo" src="/hulak-logo.png" alt="" />
             </div>
             <h1>Start your workspace</h1>
             <p className="welcomeLead">
@@ -1422,10 +1441,8 @@ function App({ user }) {
       )}
       <header>
         <b className="brand">
-          <i>
-            <Zap fill="white" />
-          </i>
-          Relay
+          <img className="hulakLogo" src="/hulak-logo.png" alt="" />
+          Hulak
         </b>
         <button
           className="toggle"

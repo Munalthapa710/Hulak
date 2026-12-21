@@ -70,7 +70,7 @@ export function DesktopTool({ agent, setAgent }) {
           </p>
           <a href="/relay-agent.mjs" download="relay-agent.mjs">
             <Download />
-            Download Relay Agent for Node.js 24+
+            Download Hulak Agent for Node.js 24+
           </a>
           <p>
             In the download folder, run this command with your own API origin.
@@ -84,7 +84,7 @@ export function DesktopTool({ agent, setAgent }) {
           </small>
           <p>
             Leave the terminal open. If prompted, allow local network access for
-            Relay. Only pair on a trusted computer. Review each request before
+            Hulak. Only pair on a trusted computer. Review each request before
             sending.
           </p>
           <form onSubmit={connect}>

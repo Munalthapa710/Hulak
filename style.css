@@ -75,6 +75,12 @@ header {
   padding-right: 25px;
   border-right: 1px solid var(--line);
 }
+.brand .hulakLogo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex: none;
+}
 i {
   background: var(--accent);
   color: white;
