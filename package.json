@@ -33,16 +33,34 @@
     "yaml": "^2.9.1"
   },
   "type": "module",
+  "version": "1.0.0",
+  "description": "Hulak API workspace desktop app",
+  "author": "Hulak",
+  "main": "desktop/main.cjs",
   "scripts": {
     "build": "node build-sandbox.mjs && vite build",
     "test": "node build-sandbox.mjs && node --experimental-test-module-mocks --test core.test.mjs team.test.mjs variables.test.mjs authorization.test.mjs body.test.mjs assertions.test.mjs openapi.test.mjs curl-import.test.mjs advanced-auth.test.mjs desktop.test.mjs scripting.test.mjs workbench.test.mjs channels.test.mjs code-samples.test.mjs datasets.test.mjs grpc-web.test.mjs spec-studio.test.mjs vault.test.mjs graph-schema.test.mjs governance.test.mjs reviews.test.mjs performance-run.test.mjs schedule.test.mjs native.test.mjs sso.test.mjs cloud.test.mjs script-network.test.mjs",
     "dev": "node build-sandbox.mjs && vite",
     "verify": "npm test && npm run lint:api -- demo.openapi.yaml && npm run build",
-    "lint:api": "node lint-openapi.mjs"
+    "lint:api": "node lint-openapi.mjs",
+    "desktop": "electron .",
+    "desktop:test": "node --test desktop-shell.test.mjs",
+    "desktop:dist": "electron-builder --publish never"
   },
   "name": "relay-api-workspace",
   "private": true,
+  "build": {
+    "appId": "np.com.munalthapa710.hulak",
+    "productName": "Hulak",
+    "directories": { "output": "release", "buildResources": "desktop" },
+    "files": ["desktop/**/*", "package.json", "!node_modules/**/*"],
+    "win": { "icon": "desktop/icon.png", "target": ["nsis"] },
+    "mac": { "icon": "desktop/icon.png", "target": ["dmg", "zip"], "category": "public.app-category.developer-tools" },
+    "linux": { "icon": "desktop/icon.png", "target": ["AppImage", "deb"], "category": "Development" }
+  },
   "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "mqtt-packet": "^10.0.0",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",

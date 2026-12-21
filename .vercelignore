@@ -5,3 +5,5 @@ dist
 !assets/hulak-logo.png
 *.log
 README.md
+desktop/
+release/

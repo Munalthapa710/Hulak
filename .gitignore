@@ -6,6 +6,8 @@ dist/
 *.log
 *.png
 !assets/hulak-logo.png
+!desktop/icon.png
+release/
 
 .vercel
 .env*

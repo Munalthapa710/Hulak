@@ -2,6 +2,12 @@
 
 Relay | API workspace
 
+## Desktop application
+
+Hulak has a desktop shell for Windows, macOS and Linux. It opens the hosted Hulak workspace in its own window, so it needs an internet connection and has a separate local workspace and login from your browser. Team workspaces remain available after signing in. Browser CORS restrictions still apply; use the existing Desktop Agent for its supported local-network and native transport features.
+
+With Node.js 24 and dependencies installed, run `npm run desktop` to launch it. Run `npm run desktop:dist` on the target operating system to create installers in `release/`: Windows NSIS, macOS DMG and ZIP, or Linux AppImage and DEB. The **Desktop builds** GitHub Actions workflow can also build all three platforms and retain them as workflow artifacts. These builds are unsigned unless signing credentials are configured; macOS distribution additionally requires Apple notarization. No automatic update or offline workspace is included.
+
 See the [workflow audit](WORKFLOWS.md) for the local parity review, regression coverage and remaining gaps.
 
 ## Everyday shortcuts
