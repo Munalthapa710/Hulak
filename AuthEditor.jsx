@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { LockKeyhole, Check, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { LockKeyhole, Check, ArrowRight, Eye, EyeOff, Minus } from "lucide-react";
 import { authTypes } from "./authorization.js";
 import { grantStatus } from "./advanced-auth.js";
 import { OAuthGrant } from "./AdvancedAuth.jsx";
@@ -196,6 +196,8 @@ export function AuthEditor({
   root = false,
   editParent,
   tokenEditor,
+  workspace = false,
+  extraActions,
 }) {
   const [collection, chooseCollection] = useState(false);
   const value = collection ? collectionAuth : auth;
@@ -224,7 +226,8 @@ export function AuthEditor({
     );
   }
   return (
-    <div className="auth-editor">
+    <div className={"auth-editor" + (workspace ? " auth-workspace" : "")}>
+      <div className="auth-sidebar">
       <div className="auth-toolbar">
         {!single && (
           <div className="switch" role="group" aria-label="Authorization scope">
@@ -246,12 +249,11 @@ export function AuthEditor({
             </button>
           </div>
         )}
-        <small>
+        {!workspace && <small>
           <LockKeyhole />
           Save keeps references only · literals expire on reload
-        </small>
+        </small>}
       </div>
-      <div className="auth-fields">
         <label>
           Auth type
           <select
@@ -268,6 +270,11 @@ export function AuthEditor({
               ))}
           </select>
         </label>
+        {workspace && extraActions}
+      </div>
+      <div className="auth-content">
+      {workspace && settings.type !== "none" && <small className="auth-session-note"><LockKeyhole /> Save keeps references only · literals expire on reload</small>}
+      <div className="auth-fields">
         {settings.type === "inherit" && (
           <div className="auth-inherit">
             <span>
@@ -284,7 +291,14 @@ export function AuthEditor({
           </div>
         )}
         {settings.type === "none" && (
-          <p>No automatic credentials. Manually entered headers still apply.</p>
+          workspace ? (
+            <div className="auth-empty">
+              <span><Minus aria-hidden="true" /></span>
+              <strong>No Auth</strong>
+              <p>This request does not use any authorization.</p>
+              <small>Manually entered headers still apply.</small>
+            </div>
+          ) : <p>No automatic credentials. Manually entered headers still apply.</p>
         )}
         {settings.required?.some((k) => !settings[k]) && (
           <p role="alert">
@@ -402,6 +416,7 @@ export function AuthEditor({
             .
           </p>
         )}
+      </div>
     </div>
   );
 }

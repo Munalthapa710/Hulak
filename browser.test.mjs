@@ -102,6 +102,80 @@ async function register(p, email) {
   await p.getByLabel("Password", { exact: true }).fill("temporary-example-4");
   await click(p, "Create account");
 }
+async function checkSelectionAndFolders(page, base) {
+  await page.goto(base);
+  await page.locator('.emptyWorkspace input[type=file]').setInputFiles(
+    'fixtures/relay-isolated.postman_collection.json',
+  );
+  const root = page.getByRole('button', { name: 'Relay isolated check', exact: true });
+  const folder = page.getByRole('button', { name: 'Writes', exact: true });
+  await root.waitFor();
+  await page.getByText('No open tabs').waitFor();
+  assert.equal(await page.locator('.entry.selected').count(), 0);
+  await folder.click();
+  await root.click();
+  await page.reload();
+  await page.getByText('No open tabs').waitFor();
+  assert.equal(await root.getAttribute('aria-expanded'), 'false');
+  await root.click();
+  assert.equal(await folder.getAttribute('aria-expanded'), 'false');
+  await folder.click();
+  await page.locator('.entry').filter({ hasText: 'Create fixture' }).click();
+  await page.getByLabel('Request name').waitFor();
+  assert.equal(await page.getByLabel('Request name').inputValue(), 'Create fixture');
+  assert.equal(await page.getByText('Add a path parameter with a URL like', { exact: false }).count(), 0);
+  await page.locator('.entry').filter({ hasText: 'Submit fixture' }).click();
+  await page.reload();
+  assert.equal(await page.getByLabel('Request name').inputValue(), 'Submit fixture');
+  assert.equal(await page.getByTitle('Close tab', { exact: true }).count(), 2);
+  await page.getByTitle('Close tab', { exact: true }).last().click();
+  assert.equal(await page.getByLabel('Request name').inputValue(), 'Create fixture');
+  await page.getByTitle('Close tab', { exact: true }).click();
+  await page.getByText('No open tabs').waitFor();
+  await page.reload();
+  await page.getByText('No open tabs').waitFor();
+}
+async function checkScriptPaneResize(page, base) {
+  await page.goto(base);
+  await importBrowserRequests(page, base);
+  await click(page, "Scripts");
+  const divider = page.getByRole("separator", { name: "Resize request editor" });
+  await divider.focus();
+  for (let i = 0; i < 12; i++) await divider.press("ArrowUp");
+  const bounds = await page.locator(".relay-script").evaluate((editor) => {
+    const rect = (element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return { top, bottom };
+    };
+    return {
+      editor: rect(editor),
+      toolbar: rect(editor.querySelector(".scriptToolbar")),
+      response: rect(document.querySelector(".response")),
+    };
+  });
+  assert.ok(bounds.toolbar.top >= bounds.editor.top);
+  assert.ok(bounds.toolbar.bottom <= bounds.editor.bottom);
+  assert.ok(bounds.toolbar.bottom <= bounds.response.top);
+  await page.getByLabel("Pre-request script").fill('console.log("resized");');
+  assert.equal(await page.getByLabel("Pre-request script").inputValue(), 'console.log("resized");');
+}
+async function checkAuthLayout(page, base) {
+  await page.goto(base);
+  await importBrowserRequests(page, base);
+  await click(page, "Authorization");
+  const type = page.getByLabel("Auth type");
+  await type.selectOption("none");
+  await page.getByText("This request does not use any authorization.").waitFor();
+  await type.selectOption("basic");
+  await page.getByLabel("Username", { exact: true }).fill("fixture-user");
+  await page.getByLabel("Password", { exact: true }).fill("fixture-password");
+  await type.selectOption("bearer");
+  await page.getByLabel("Token", { exact: true }).fill("{{TOKEN}}");
+  await type.selectOption("apiKey");
+  await page.getByLabel("Key", { exact: true }).fill("X-API-Key");
+  await click(page, "OAuth 2.0 · PKCE");
+  await page.getByLabel("Authorization URL").waitFor();
+}
 async function checkLoadingStates(page, base) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -132,6 +206,8 @@ async function checkLoadingStates(page, base) {
     }, { times: 1 });
     await click(page, "Send");
     await pending.waitFor();
+    assert.equal(await page.locator(".requestSpinner").isVisible(), true);
+    assert.equal(await page.locator("dialog.relayConfirm").count(), 0);
     assert.equal(await page.locator(".response .badge").count(), 0);
     if (cancel) {
       await click(page, "Cancel");
@@ -494,6 +570,9 @@ async function checkVariableWorkflows() {
 }
 try {
   for (const check of [
+    checkSelectionAndFolders,
+    checkScriptPaneResize,
+    checkAuthLayout,
     checkLoadingStates,
     checkAccountFlow,
     checkCollectionParity,
@@ -534,8 +613,6 @@ try {
     await sandboxPage.locator(".entry").filter({ hasText: name }).click();
     await click(sandboxPage, "Scripts");
     await click(sandboxPage, "Post-response");
-    await click(sandboxPage, "Enable once");
-    await respondToPopup(sandboxPage);
     await click(sandboxPage, "Send");
     await sandboxPage.locator(".badge").waitFor();
     await click(sandboxPage, "Test");
@@ -702,9 +779,8 @@ try {
   await click(probe, "Close filter");
   await click(probe, "Scripts");
   await click(probe, "Post-response");
+  await probe.getByLabel("More script actions").click();
   await click(probe, "Insert visualizer");
-  await click(probe, "Enable once");
-  await respondToPopup(probe);
   await click(probe, "Send");
   await click(probe, "Visualize");
   await probe
@@ -1315,7 +1391,7 @@ try {
   assert.ok(!(await hint.innerText()).includes("dummy-only"));
   await fieldURL.press("Escape");
   await hoverToken(scoped, "missing");
-  await hint.getByText("No active value").waitFor();
+  assert.equal(await hint.locator("#urlValueHint span").first().textContent(), "");
   await click(scoped, "Edit missing");
   await hint.getByLabel("Variable scope").selectOption("Collection");
   await hint.getByLabel("Value for missing").fill(base);
@@ -1735,8 +1811,6 @@ try {
         base +
         '/api/demo"); pm.test("Approved nested request",()=>pm.expect(result.json().total).to.equal(3));',
     );
-  await click(a, "Enable once");
-  await respondToPopup(a);
   await click(a, "Send");
   await click(a, "Send once");
   await click(a, "Test");
@@ -1746,9 +1820,8 @@ try {
     .waitFor();
   await a.getByLabel("Pre-request script").fill("");
   await click(a, "Post-response");
+  await a.getByLabel("More script actions").click();
   await click(a, "Insert example");
-  await click(a, "Enable once");
-  await respondToPopup(a);
   await click(a, "Send");
   await click(a, "Test");
   await a

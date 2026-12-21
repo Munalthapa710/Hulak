@@ -1,6 +1,6 @@
-import { confirmDialog } from "./dialogs.js";
-import React, { useState } from "react";
-import { field, sourceFor, isArmed, armScript } from "./scripting.js";
+import React, { useRef, useState } from "react";
+import { Package, Code2, Ellipsis } from "lucide-react";
+import { field, sourceFor, armScript } from "./scripting.js";
 import "./scripting.css";
 const snippets = {
   pre: 'pm.variables.set("requestId", crypto.randomUUID());',
@@ -40,137 +40,80 @@ const phaseRecipes = {
 };
 export function Scripts({ r, change, view, copy }) {
   const [phase, set] = useState("pre");
-  const [, refresh] = useState(0);
+  const lines = useRef(null);
   const source = sourceFor(r, phase);
-  const enabled = isArmed(r, phase);
   function edit(value) {
     armScript(r, phase, false);
     change({ [field(phase)]: value });
   }
   return (
     <div className="relay-script">
-      <div className="relay-script-row">
-        <div className="switch">
-          {["pre", "post"].map((p) => (
-            <button
-              key={p}
-              className={phase === p ? "on" : ""}
-              onClick={() => set(p)}
-            >
-              {p === "pre" ? "Pre-request" : "Post-response"}
-            </button>
-          ))}
-        </div>
-        {!view && (
-          <select
-            aria-label="Insert script snippet"
-            value=""
-            onChange={(e) => {
-              const code = e.target.value;
-              if (code) edit(source + (source ? "\n" : "") + code);
+      <nav className="scriptPhases" aria-label="Script phase">
+        {["pre", "post"].map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-label={p === "pre" ? "Pre-request" : "Post-response"}
+            aria-pressed={phase === p}
+            className={phase === p ? "selected" : ""}
+            onClick={() => {
+              if (lines.current) lines.current.style.transform = "";
+              set(p);
             }}
           >
-            <option value="" disabled>
-              Snippets
-            </option>
-            {Object.entries({ ...phaseRecipes[phase], ...recipes }).map(
-              ([label, code]) => (
-                <option key={label} value={code}>
-                  {label}
-                </option>
-              ),
-            )}
-          </select>
-        )}
-        {!view && (
-          <button
-            onClick={() =>
-              edit(source + (source ? "\n" : "") + snippets[phase])
-            }
-          >
-            Insert example
+            {p === "pre" ? "Before request" : "After response"}
+            {!!sourceFor(r, p).trim() && <i aria-label="Contains script" />}
           </button>
-        )}
-        {!view && phase === "post" && (
-          <button
-            onClick={() =>
-              edit(
-                source +
-                  (source ? "\n" : "") +
-                  'const payload = pm.response.json();\npm.visualizer.set("<table>{{#each rows}}<tr><td>{{@index}}</td><td>{{this.name}}</td></tr>{{/each}}</table>", {rows: Array.isArray(payload) ? payload : payload.data || [payload]});',
-              )
-            }
-          >
-            Insert visualizer
-          </button>
-        )}
-        <button
-          className={enabled ? "outline" : "primary"}
-          disabled={!source.trim()}
-          onClick={async () => {
-            if (
-              !enabled &&
-              !(await confirmDialog(
-                "Allow this script once on the next send within five minutes? It can read current variables" +
-                  (phase === "post" ? " and the response" : "") +
-                  " and change session variables, outgoing headers or the order of a run. Only run code you trust.",
-              ))
-            )
-              return;
-            armScript(r, phase, !enabled);
-            refresh((v) => v + 1);
-          }}
-        >
-          {enabled ? "Disarm" : "Enable once"}
-        </button>
+        ))}
+      </nav>
+      <div className="scriptMain">
+        <div className="scriptCode">
+          <div className="scriptLines" aria-hidden="true"><div ref={lines}>
+            {Array.from({ length: source.split("\n").length }, (_, i) => <div key={i}>{i + 1}</div>)}
+          </div></div>
+          <textarea
+            key={phase}
+            value={source}
+            readOnly={view}
+            aria-label={phase === "pre" ? "Pre-request script" : "Post-response script"}
+            placeholder={snippets[phase]}
+            spellCheck={false}
+            wrap="off"
+            maxLength={20000}
+            onScroll={(e) => { if (lines.current) lines.current.style.transform = `translateY(${-e.currentTarget.scrollTop}px)`; }}
+            onChange={(e) => edit(e.target.value)}
+          />
+        </div>
+        <div className="scriptToolbar">
+          <details className="scriptMenu">
+            <summary><Package aria-hidden="true" /> Packages</summary>
+            <div className="scriptMenuPanel scriptHelp">
+              <strong>Available packages</strong>
+              <p>Use pm.require with lodash, moment, uuid, chai, semver, yaml, papaparse, fast-xml-parser, buffer and events.</p>
+              <p>Offline helpers include path, querystring, timers, URL, URLSearchParams, assert, atob, btoa, XML and CSV parsing. Scripts cannot install packages.</p>
+            </div>
+          </details>
+          {!view && <label className="scriptSnippets"><Code2 aria-hidden="true" />
+            <select aria-label="Insert script snippet" value="" onChange={(e) => {
+              const code = e.target.value;
+              if (code) edit(source + (source ? "\n" : "") + code);
+            }}>
+              <option value="" disabled>Snippets</option>
+              {Object.entries({ ...phaseRecipes[phase], ...recipes }).map(([label, code]) => <option key={label} value={code}>{label}</option>)}
+            </select>
+          </label>}
+          <details className="scriptMenu">
+            <summary aria-label="More script actions"><Ellipsis aria-hidden="true" /></summary>
+            <div className="scriptMenuPanel scriptActions">
+              {!view && <button onClick={() => edit(source + (source ? "\n" : "") + snippets[phase])}>Insert example</button>}
+              {!view && phase === "post" && <button onClick={() => edit(source + (source ? "\n" : "") + 'const payload = pm.response.json();\npm.visualizer.set("<table>{{#each rows}}<tr><td>{{@index}}</td><td>{{this.name}}</td></tr>{{/each}}</table>", {rows: Array.isArray(payload) ? payload : payload.data || [payload]});')}>Insert visualizer</button>}
+              <button onClick={() => copy(r.id)}>Copy request ID</button>
+              <button onClick={() => copy("await pm.execution.runRequest(" + JSON.stringify(r.id) + ");")}>Copy runRequest snippet</button>
+              <p>Scripts run when you send a request. Review scripts before sending. Secondary requests require separate approval.</p>
+            </div>
+          </details>
+        </div>
       </div>
-      <textarea
-        value={source}
-        readOnly={view}
-        aria-label={
-          phase === "pre" ? "Pre-request script" : "Post-response script"
-        }
-        placeholder={snippets[phase]}
-        spellCheck={false}
-        maxLength={20000}
-        onChange={(e) => edit(e.target.value)}
-      />
-      <div className="relay-script-row">
-        <button className="outline" onClick={() => copy(r.id)}>
-          Copy request ID
-        </button>
-        <button
-          onClick={() =>
-            copy("await pm.execution.runRequest(" + JSON.stringify(r.id) + ");")
-          }
-        >
-          Copy runRequest snippet
-        </button>
-      </div>
-      <p>
-        Review before enabling. Saved scripts are visible to teammates. Use Chai
-        assertions, JSON Schema, pm.test, pm.iterationData and pm.info. Use
-        pm.variables for the current run and pm.environment,
-        pm.collectionVariables or pm.globals for private session changes.
-        Pre-request scripts can edit headers or skip a send. Approve a script
-        once here or review scripts for one collection run. The runner can opt
-        into bounded repeats. Each pm.sendRequest or pm.execution.runRequest
-        needs separate approval, up to ten per phase. Saved requests use their
-        ID and omit inherited authorization and child scripts.
-      </p>
-      <details>
-        <summary>Available packages</summary>
-        <p>
-          Use pm.require with npm names and compatible version ranges for
-          lodash, moment, uuid, chai, semver, yaml, papaparse, fast-xml-parser,
-          buffer and events.
-        </p>
-        <p>
-          Offline helpers include path, querystring, timers, URL and
-          URLSearchParams from url, assert, atob, btoa, XML parsing with xml2js
-          and synchronous CSV parsing. Scripts cannot install packages.
-        </p>
-      </details>
     </div>
   );
 }

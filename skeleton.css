@@ -61,6 +61,16 @@
 .skeletonEditor i:nth-child(3) { width: 42%; }
 .skeletonEditor i:nth-child(n+4) { width: 85%; height: 24px; }
 .response > .skeletonLines { flex: 1; }
+.requestSpinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+}
 .skeletonLines i {
   width: min(35%, 270px);
   margin: 0 0 13px 6%;
@@ -69,6 +79,7 @@
 .skeletonLines i:first-child,
 .skeletonLines i:last-child { width: min(20%, 130px); margin-left: 2%; }
 @media (prefers-reduced-motion: no-preference) {
+  .requestSpinner { animation: requestSpin .8s linear infinite; }
   .workspaceSkeleton i,
   .skeletonLines i {
     background: linear-gradient(105deg, #343434 35%, #464646 50%, #343434 65%);
@@ -76,6 +87,7 @@
     animation: hulakShimmer 1.65s linear infinite;
   }
 }
+@keyframes requestSpin { to { transform: rotate(360deg); } }
 @keyframes hulakShimmer {
   from { background-position: 100% 0; }
   to { background-position: -65% 0; }

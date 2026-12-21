@@ -173,11 +173,6 @@ export function Params({ r, view, change, pathParams }) {
           ))}
         </div>
       )}
-      {!view && !pathParams.length && !pairs.length && bulk === null && (
-        <small className="pathHint">
-          Add a path parameter with a URL like <code>/users/:id</code>.
-        </small>
-      )}
     </div>
   );
 }

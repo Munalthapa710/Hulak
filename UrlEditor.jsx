@@ -138,7 +138,9 @@ export function UrlEditor({
 }) {
   const ref = useRef(null),
     mirror = useRef(null),
-    timer = useRef(null);
+    timer = useRef(null),
+    hoverTimer = useRef(null),
+    hovering = useRef(null);
   const [active, show] = useState(null),
     [list, showList] = useState(false);
   const parts = tokens(r.url);
@@ -160,17 +162,23 @@ export function UrlEditor({
   }
   function hide() {
     clearTimeout(timer.current);
+    clearTimeout(hoverTimer.current);
+    hovering.current = null;
     show(null);
     showList(false);
   }
   function later() {
     clearTimeout(timer.current);
+    clearTimeout(hoverTimer.current);
+    hovering.current = null;
     timer.current = setTimeout(() => {
       if (!ref.current?.querySelector(".urlHint:focus-within")) hide();
     }, 180);
   }
   function select(marker) {
     clearTimeout(timer.current);
+    clearTimeout(hoverTimer.current);
+    hovering.current = null;
     const rect = marker.getBoundingClientRect(),
       parent = ref.current.getBoundingClientRect();
     const left =
@@ -188,8 +196,16 @@ export function UrlEditor({
       const rect = el.getBoundingClientRect();
       return event.clientX >= rect.left && event.clientX <= rect.right;
     });
-    if (marker) select(marker);
-    else if (active) later();
+    if (marker) {
+      if (active?.key === marker.dataset.key || hovering.current === marker) return;
+      clearTimeout(hoverTimer.current);
+      clearTimeout(timer.current);
+      hovering.current = marker;
+      hoverTimer.current = setTimeout(() => {
+        hovering.current = null;
+        if (marker.isConnected) select(marker);
+      }, 600);
+    } else if (active || hovering.current) later();
   }
   function caret(force = false) {
     const pos = input().selectionStart;
@@ -219,6 +235,7 @@ export function UrlEditor({
     window.addEventListener("resize", hide);
     return () => {
       clearTimeout(timer.current);
+      clearTimeout(hoverTimer.current);
       window.removeEventListener("pointerdown", outside);
       window.removeEventListener("resize", hide);
     };
@@ -257,6 +274,7 @@ export function UrlEditor({
               data-key={p.key}
               data-start={p.start}
               data-end={p.end}
+              style={{ letterSpacing: `${-3 / p.text.length}px` }}
               className={preview(p.key).missing ? "unresolved" : ""}
             >
               {p.text}

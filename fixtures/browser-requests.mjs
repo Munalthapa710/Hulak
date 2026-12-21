@@ -19,6 +19,7 @@ export async function importBrowserRequests(page, base) {
     buffer: Buffer.from(JSON.stringify(toPostman(requests))),
   });
   await page.locator(".tree .entry").filter({ hasText: "List users" }).waitFor();
+  await page.locator(".tree .entry").filter({ hasText: "List users" }).click();
   const projects = page.locator(".tree .containerName").filter({ hasText: /^Projects/ });
   if ((await projects.getAttribute("aria-expanded")) === "true") await projects.click();
 }

@@ -606,7 +606,6 @@ export function CollectionTree({
                   </>
                 )}
                 <span>{name}</span>
-                {!item && <small>{e.count}</small>}
               </button>
             )}
             {item ? (
