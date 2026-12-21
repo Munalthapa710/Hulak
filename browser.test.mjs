@@ -613,7 +613,14 @@ try {
     await sandboxPage.locator(".entry").filter({ hasText: name }).click();
     await click(sandboxPage, "Scripts");
     await click(sandboxPage, "Post-response");
+    if (name === "Read fixture") {
+      await click(sandboxPage, "Send");
+      await respondToPopup(sandboxPage, "Cancel");
+      await sandboxPage.getByRole("button", { name: "Send", exact: true }).waitFor();
+      assert.equal(await sandboxPage.locator(".badge").count(), 0);
+    }
     await click(sandboxPage, "Send");
+    await respondToPopup(sandboxPage);
     await sandboxPage.locator(".badge").waitFor();
     await click(sandboxPage, "Test");
     for (const test of tests)
@@ -900,8 +907,8 @@ try {
     'var res = JSON.parse(responseBody);\npm.collectionVariables.set("TOKEN", res.access_token);',
   );
   await click(tokenPage, "Send");
-  await respondToPopup(tokenPage);
   await tokenPage.locator(".badge").filter({ hasText: /^200/ }).waitFor();
+  assert.equal(await tokenPage.locator("dialog.relayConfirm").count(), 0);
   await tokenPage.getByLabel("Post-response script").fill("");
   await tokenPage.locator("article > .tabs").getByRole("button", { name: "Headers", exact: true }).click();
   await tokenPage.getByLabel("Header key 1").fill("Authorization");
@@ -1333,6 +1340,7 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(scopeFixture)),
   });
+  await scoped.locator(".entry").filter({ hasText: "Scoped list" }).click();
   const dialog = scoped.locator(".scopeEditor");
   async function settings() {
     await click(scoped, "Organize Inner");
@@ -1822,6 +1830,7 @@ try {
   await click(a, "Post-response");
   await a.getByLabel("More script actions").click();
   await click(a, "Insert example");
+  assert.equal(await a.locator(".scriptActions").isVisible(), false);
   await click(a, "Send");
   await click(a, "Test");
   await a
@@ -1988,6 +1997,7 @@ try {
   await click(a, "Share");
   await click(a, "Create team workspace");
   await a.locator(".statusBar").getByText("Synced").waitFor();
+  await a.locator(".tree .entry").filter({ hasText: "List users" }).click();
   await click(a, "Share");
   await a.getByLabel("Team member email").fill("member@example.org");
   await click(a, "Send invitation");
@@ -2002,6 +2012,8 @@ try {
   await b.goto(base + "/" + invitationEmail.text.match(/#invite\/\S+/)[0]);
   await register(b, "member@example.org");
   await click(b, "Accept invitation");
+  await click(b, "Toggle collections");
+  await b.locator(".tree .entry").filter({ hasText: "List users" }).click();
   await b.getByText("View only").waitFor();
   assert.equal(await b.locator(".nodeActions").count(), 0);
   assert.equal(await b.locator('.collectionNode[draggable="true"]').count(), 0);

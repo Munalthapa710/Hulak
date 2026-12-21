@@ -41,6 +41,20 @@ const phaseRecipes = {
 export function Scripts({ r, change, view, copy }) {
   const [phase, set] = useState("pre");
   const lines = useRef(null);
+  const toolbar = useRef(null);
+  React.useEffect(() => {
+    function dismiss(event) {
+      for (const menu of toolbar.current?.querySelectorAll("details[open]") ?? []) {
+        if (!menu.contains(event.target)) menu.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
   const source = sourceFor(r, phase);
   function edit(value) {
     armScript(r, phase, false);
@@ -84,7 +98,25 @@ export function Scripts({ r, change, view, copy }) {
             onChange={(e) => edit(e.target.value)}
           />
         </div>
-        <div className="scriptToolbar">
+        <div
+          className="scriptToolbar"
+          ref={toolbar}
+          onKeyDown={(event) => {
+            const menu = event.target.closest("details[open]");
+            if (event.key === "Escape" && menu) {
+              event.stopPropagation();
+              menu.open = false;
+              menu.querySelector("summary").focus();
+            }
+          }}
+          onClick={(event) => {
+            const menu = event.target.closest("button")?.closest("details");
+            if (menu) {
+              menu.open = false;
+              menu.querySelector("summary").focus();
+            }
+          }}
+        >
           <details className="scriptMenu">
             <summary><Package aria-hidden="true" /> Packages</summary>
             <div className="scriptMenuPanel scriptHelp">
@@ -109,7 +141,7 @@ export function Scripts({ r, change, view, copy }) {
               {!view && phase === "post" && <button onClick={() => edit(source + (source ? "\n" : "") + 'const payload = pm.response.json();\npm.visualizer.set("<table>{{#each rows}}<tr><td>{{@index}}</td><td>{{this.name}}</td></tr>{{/each}}</table>", {rows: Array.isArray(payload) ? payload : payload.data || [payload]});')}>Insert visualizer</button>}
               <button onClick={() => copy(r.id)}>Copy request ID</button>
               <button onClick={() => copy("await pm.execution.runRequest(" + JSON.stringify(r.id) + ");")}>Copy runRequest snippet</button>
-              <p>Scripts run when you send a request. Review scripts before sending. Secondary requests require separate approval.</p>
+              <p>Review scripts before sending. Saved and shared scripts require confirmation. Secondary requests require separate approval.</p>
             </div>
           </details>
         </div>

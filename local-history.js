@@ -33,6 +33,20 @@ async function record(key, data) {
     tx.onabort = () => reject(tx.error);
   });
 }
+function storedData(history, snapshots, examples) {
+  return {
+    history: history.filter(
+      (x) => !x.sessionOnly && !headerRows(x.template).some((h) => sensitive(h.key)),
+    ),
+    snapshots: snapshots.filter((x) => !x.data.sessionOnly),
+    examples: Object.fromEntries(
+      Object.entries(examples).map(([id, list]) => [
+        id,
+        list.filter((x) => !x.sessionOnly),
+      ]),
+    ),
+  };
+}
 export function useLocalHistory(
   key,
   allowed,
@@ -76,24 +90,25 @@ export function useLocalHistory(
   }, [key, allowed]);
   useEffect(() => {
     if (!ready || !allowed || !remember || !enabled.current) return;
-    const safeExamples = Object.fromEntries(
-      Object.entries(examples).map(([id, list]) => [
-        id,
-        list.filter((x) => !x.sessionOnly),
-      ]),
-    );
-    record(key, {
-      history: history.filter(
-        (x) =>
-          !x.sessionOnly &&
-          !headerRows(x.template).some((h) => sensitive(h.key)),
-      ),
-      snapshots: snapshots.filter((x) => !x.data.sessionOnly),
-      examples: safeExamples,
-    }).catch(() =>
+    record(key, storedData(history, snapshots, examples)).catch(() =>
       toast("Unable to save history. Check browser storage space."),
     );
   }, [remember, ready, allowed, history, examples, snapshots, key]);
+  async function clear() {
+    // Finish the IndexedDB transaction before showing an empty history. A
+    // reload immediately after clearing must not bring old responses back.
+    if (enabled.current && allowed) {
+      try {
+        await record(key, storedData([], [], examples));
+      } catch {
+        toast("Unable to clear history. Check browser storage and try again.");
+        return false;
+      }
+    }
+    H((current) => current.filter((item) => !history.includes(item)));
+    setSnapshots((current) => current.filter((item) => !snapshots.includes(item)));
+    return true;
+  }
   async function toggle() {
     if (!ready || !allowed) return;
     const next = !remember;
@@ -119,5 +134,5 @@ export function useLocalHistory(
       toast("Could not update browser storage. Check site permissions.");
     }
   }
-  return { remember, ready, toggle };
+  return { remember, ready, toggle, clear, canClear: !allowed || ready };
 }
