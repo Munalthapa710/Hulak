@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a reproducible problem in Hulak
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic data. Remove tokens, cookies, personal information and private URLs.
+        For vulnerabilities, follow the [security policy](https://github.com/Munalthapa710/postman-clo/security/policy).
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from a fresh guest workspace if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: OS, browser or desktop version, agent version, release or commit
+    validations:
+      required: true

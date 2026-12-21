@@ -1,4 +1,4 @@
-name: Relay CI
+name: Hulak CI
 on:
   push:
     branches: [main]
@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - run: npm run desktop:test
       - run: node --experimental-test-module-mocks browser.test.mjs
       - run: node native-browser.mjs
 

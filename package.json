@@ -34,7 +34,14 @@
   },
   "type": "module",
   "version": "1.0.0",
-  "description": "Hulak API workspace desktop app",
+  "description": "Hulak API workspace for building, testing and sharing API requests on the web and desktop",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Munalthapa710/postman-clo.git"
+  },
+  "bugs": "https://github.com/Munalthapa710/postman-clo/issues",
+  "homepage": "https://hulak.munalthapa710.com.np/",
   "author": "Hulak",
   "main": "desktop/main.cjs",
   "scripts": {
@@ -53,6 +60,7 @@
     "appId": "np.com.munalthapa710.hulak",
     "productName": "Hulak",
     "directories": { "output": "release", "buildResources": "desktop" },
+    "extraResources": [{ "from": "LICENSE", "to": "Hulak-LICENSE.txt" }],
     "files": ["desktop/**/*", "package.json", "!node_modules/**/*"],
     "win": { "icon": "desktop/icon.png", "target": ["nsis"] },
     "mac": { "icon": "desktop/icon.png", "target": ["dmg", "zip"], "category": "public.app-category.developer-tools" },
