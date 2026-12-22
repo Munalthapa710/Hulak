@@ -28,6 +28,7 @@ export function CollectionMenu({
   close,
   action,
   canDuplicate,
+  canConfigure,
 }) {
   const menu = useRef(null);
   useLayoutEffect(() => {
@@ -125,10 +126,12 @@ export function CollectionMenu({
         <>
           <hr role="separator" />
           {entry.parent && choice("rename", Pencil, "Rename", "F2")}
+          {item && choice("folder", FolderPlus, "Move into new folder")}
           {item &&
             canDuplicate &&
             choice("duplicate", Copy, "Duplicate", "Ctrl D")}
           {!item &&
+            canConfigure &&
             choice(
               "settings",
               Settings2,
@@ -140,10 +143,18 @@ export function CollectionMenu({
       {!entry.parent &&
         entry.count > 0 &&
         choice("export", Download, "Export collection")}
-      {!entry.parent && !readOnly && (
+      {!readOnly && (
         <>
           <hr role="separator" />
-          {choice("delete", Trash2, "Delete collection")}
+          {choice(
+            "delete",
+            Trash2,
+            item
+              ? "Delete request"
+              : entry.parent
+                ? "Delete folder"
+                : "Delete collection",
+          )}
         </>
       )}
     </div>,

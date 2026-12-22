@@ -55,7 +55,6 @@ function Actions({
   create,
   rename,
   remove,
-  deleteCollection,
   exportRoot,
   step,
   configure,
@@ -154,73 +153,70 @@ function Actions({
             </button>
           </>
         )}
-        {container && (
-          <>
-            <button className="outline" onClick={configure}>
-              {entry.parent ? "Folder settings" : "Collection authorization"}
-            </button>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                run(() => (renaming ? rename(draft) : create(draft)));
-              }}
-            >
-              <label>
-                {renaming ? "Folder name" : "New folder name"}
-                <input
-                  className="outline"
-                  required
-                  value={draft}
-                  onChange={(e) => edit(e.target.value)}
-                />
-              </label>
-              <button
-                className="outline"
-                disabled={
-                  !draft.trim() || (!renaming && entry.depth >= maxDepth)
-                }
-              >
-                <FolderPlus />
-                {renaming ? "Save name" : "Create folder"}
-              </button>
-            </form>
-            {entry.parent && (
-              <button
-                onClick={() => {
-                  edit(renaming ? "" : name);
-                  setRenaming(!renaming);
-                }}
-              >
-                {renaming ? "Cancel rename" : "Rename folder"}
-              </button>
-            )}
-            {!entry.parent ? (
-              <>
-                <button
-                  type="button"
-                  className="outline"
-                  disabled={!entry.count}
-                  onClick={exportRoot}
-                >
-                  <Download /> Export collection
-                </button>
-                <button
-                  type="button"
-                  className="bad"
-                  onClick={() => run(deleteCollection)}
-                >
-                  <Trash2 /> Delete collection
-                </button>
-              </>
-            ) : (
-              !entry.node.children.length && (
-                <button className="bad" onClick={() => run(remove)}>
-                  Remove empty folder
-                </button>
-              )
-            )}
-          </>
+        {container && configure && (
+          <button className="outline" onClick={configure}>
+            {entry.parent ? "Folder settings" : "Collection authorization"}
+          </button>
         )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => (renaming ? rename(draft) : create(draft)));
+          }}
+        >
+          <label>
+            {renaming ? "Folder name" : "New folder name"}
+            <input
+              className="outline"
+              required
+              value={draft}
+              onChange={(e) => edit(e.target.value)}
+            />
+          </label>
+          <button
+            className="outline"
+            disabled={
+              !draft.trim() ||
+              (!renaming &&
+                (container ? entry.depth >= maxDepth : entry.depth > maxDepth))
+            }
+          >
+            <FolderPlus />
+            {renaming
+              ? "Save name"
+              : container
+                ? "Create folder"
+                : "Move into new folder"}
+          </button>
+        </form>
+        {container && entry.parent && (
+          <button
+            onClick={() => {
+              edit(renaming ? "" : name);
+              setRenaming(!renaming);
+            }}
+          >
+            {renaming ? "Cancel rename" : "Rename folder"}
+          </button>
+        )}
+        {!entry.parent && (
+          <button
+            type="button"
+            className="outline"
+            disabled={!entry.count}
+            onClick={exportRoot}
+          >
+            <Download /> Export collection
+          </button>
+        )}
+        <button type="button" className="bad" onClick={() => run(remove)}>
+          <Trash2 />{" "}
+          {!container
+            ? "Delete request"
+            : entry.parent
+              ? "Delete folder"
+              : "Delete collection"}
+        </button>
         {error && <p role="alert">{error}</p>}
       </div>
     </dialog>
@@ -241,7 +237,7 @@ export function CollectionTree({
   duplicateRequest,
   readOnly,
   commit,
-  deleteCollection,
+  deleteEntry,
   exportRoot,
   configure,
   searching,
@@ -319,7 +315,7 @@ export function CollectionTree({
       if (readOnly) return;
       if (key === "add") return add(e.parents[0]?.name ?? e.node.name, e.id);
       if (key === "settings") return configure(e.id);
-      if (key === "delete") return await deleteCollection(e.node);
+      if (key === "delete") return await deleteEntry(e.id);
       if (key === "duplicate") return await duplicateRequest(item, e.parent.id);
       if (key === "rename") return beginRename(e);
       if (key === "asc" || key === "desc") {
@@ -363,27 +359,11 @@ export function CollectionTree({
   function step(e, by) {
     return move(e, e.parent?.id ?? null, e.index + by);
   }
-  function modifyFolder(kind, value) {
-    if (kind === "create") {
-      const next = addFolder(doc, chosen.id, value);
-      const created = entries(next.layout)
-        .find((e) => e.id === chosen.id)
-        .node.children.at(-1);
-      return finish(next, created.id, "Created " + created.name);
-    }
-    const layout = structuredClone(doc.layout);
-    const target = entries(layout).find((e) => e.id === chosen.id);
-    if (kind === "rename") {
-      target.node.name = value.trim();
-      return finish({ ...doc, layout }, target.id, "Folder renamed");
-    } else if (!target.node.children.length) {
-      target.list.splice(target.index, 1);
-      return finish(
-        { ...doc, layout },
-        target.parent?.id ?? layout[0]?.id,
-        "Removed empty container",
-      );
-    }
+  function createFolder(value) {
+    const next = addFolder(doc, chosen.id, value);
+    const target = entries(next.layout).find((e) => e.id === chosen.id);
+    const created = target.node.children?.at(-1) ?? target.parent;
+    return finish(next, created.id, "Created " + created.name);
   }
   async function key(e, event) {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
@@ -656,6 +636,7 @@ export function CollectionTree({
           searching={searching}
           starred={stars.includes(context.id)}
           canDuplicate={!!duplicateRequest}
+          canConfigure={!!configure}
           close={(restore) => {
             setPoint(null);
             if (restore) focus(context.id);
@@ -667,10 +648,13 @@ export function CollectionTree({
         <Actions
           entry={chosen}
           focusFolder={focusFolder}
-          configure={() => {
-            show(null);
-            configure(chosen.id);
-          }}
+          configure={
+            configure &&
+            (() => {
+              show(null);
+              configure(chosen.id);
+            })
+          }
           nodes={nodes}
           name={label(chosen)}
           close={() => {
@@ -679,15 +663,20 @@ export function CollectionTree({
           }}
           move={(id) => move(chosen, id)}
           step={(by) => step(chosen, by)}
-          create={(value) => modifyFolder("create", value)}
-          rename={(value) => modifyFolder("rename", value)}
-          remove={() => modifyFolder("remove")}
+          create={createFolder}
+          rename={(value) =>
+            finish(
+              renameEntry(doc, chosen.id, value),
+              chosen.id,
+              "Folder renamed",
+            )
+          }
           exportRoot={() => {
             show(null);
             exportRoot(chosen.node);
           }}
-          deleteCollection={async () => {
-            if (await deleteCollection(chosen.node)) show(null);
+          remove={async () => {
+            if (await deleteEntry(chosen.id)) show(null);
           }}
         />
       )}

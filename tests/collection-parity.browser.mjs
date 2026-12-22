@@ -99,7 +99,10 @@ export async function checkCollectionParity(page, base) {
   assert.equal(await url.inputValue(), base + "/api/demo?draft=1");
   await page.getByTitle("New collection", { exact: true }).click();
   await page.locator("dialog.relayConfirm input").fill("New group");
-  await page.locator("dialog.relayConfirm").getByRole("button", { name: "Confirm" }).click();
+  await page
+    .locator("dialog.relayConfirm")
+    .getByRole("button", { name: "Confirm" })
+    .click();
   await page.getByTitle("New request", { exact: true }).first().waitFor();
   await page.getByRole("button", { name: "Organize New group" }).waitFor();
   assert.equal(await page.getByLabel("Unsaved request").count(), 1);
@@ -108,6 +111,67 @@ export async function checkCollectionParity(page, base) {
   await page.getByRole("button", { name: "Organize New group" }).waitFor();
   await request("Route 2").click();
   assert.equal(await url.inputValue(), base + "/api/demo");
+  const confirm = (name = "Confirm") =>
+    page
+      .locator("dialog.relayConfirm")
+      .getByRole("button", { name, exact: true })
+      .click();
+  await request("Route 2").click({ button: "right" });
+  await pick("Move into new folder");
+  await page.getByLabel("New folder name").fill("Nested API");
+  await click("Move into new folder");
+  await click("Organize Nested API");
+  await page.getByLabel("New folder name").fill("Child");
+  await click("Create folder");
+  await click("Organize Child");
+  await click("Delete folder");
+  await confirm();
+  await page.reload();
+  await request("Route 2").waitFor();
+  assert.equal(
+    await request("Route 2").locator("..").getAttribute("data-level"),
+    "3",
+  );
+  assert.equal(await page.getByLabel("Organize Child").count(), 0);
+  await request("Route 10").click({ button: "right" });
+  await pick("Delete request");
+  await confirm("Cancel");
+  await click("Organize Route 10");
+  await click("Delete request");
+  await confirm();
+  await request("Route 10").waitFor({ state: "detached" });
+  await page
+    .locator(".tree .containerName")
+    .filter({ hasText: "Nested API" })
+    .click({ button: "right" });
+  await pick("Delete folder");
+  assert.match(
+    await page.locator("dialog.relayConfirm p").innerText(),
+    /Nested API.*1 request/,
+  );
+  await confirm();
+  await request("Route 2").waitFor({ state: "detached" });
+  await page.reload();
+  await request("Revised copy").waitFor();
+  assert.deepEqual((await order()).slice(0, 2), ["Revised", "Revised copy"]);
+  assert.equal(await page.getByLabel("Organize Nested API").count(), 0);
+  await click("Organize Test folder");
+  await click("Delete folder");
+  assert.match(
+    await page.locator("dialog.relayConfirm p").innerText(),
+    /2 requests/,
+  );
+  await confirm();
+  await request("Revised copy").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".tree .entry").count(), 1);
+  await page.locator(".requestRow .nodeActions").click();
+  await click("Delete request");
+  await confirm();
+  await page.getByText("Start your workspace").waitFor();
+  await page.reload();
+  await click("Add request to Tree fixture");
+  await page.getByLabel("Request name").waitFor();
+  assert.equal(await page.locator(".tree .entry").count(), 1);
   console.log(
     "Tree actions, natural ordering, keyboard navigation, rename, duplicate and reload passed",
   );

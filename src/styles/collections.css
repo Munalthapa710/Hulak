@@ -1,3 +1,7 @@
+.emptyCollections > .tree {
+  max-height: calc(100dvh - var(--top) - 46px);
+  overflow: auto;
+}
 .tree .collectionNode {
   display: flex;
   align-items: center;

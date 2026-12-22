@@ -284,6 +284,9 @@ function App({ user }) {
     const next = stars.includes(id)
       ? stars.filter((x) => x !== id)
       : [...stars, id];
+    saveStars(next);
+  }
+  function saveStars(next) {
     mark(next);
     try {
       localStorage.setItem(starKey, JSON.stringify(next));
@@ -568,29 +571,38 @@ function App({ user }) {
     setPolicies(nextPolicies);
     return true;
   }
-  async function deleteCollection(root) {
-    if (view || saving || !layout.includes(root)) return false;
-    const remaining = items.filter((i) => i.group !== root.name);
-    const count = items.length - remaining.length;
-    if (shared && !remaining.length)
-      throw Error(
-        "Team workspaces need one request. Add a request in another collection first.",
-      );
-    if (
-      !(await confirmDialog(
-        `Delete “${root.name}” and its folders and ${count} request${count === 1 ? "" : "s"}? This cannot be undone.`,
-      ))
-    )
-      return false;
-    const removed = new Set(entries([root]).map((entry) => entry.id));
+  async function deleteEntry(id) {
+    if (view || saving) return false;
+    const tree = structuredClone(layout);
+    const entry = entries(tree).find((e) => e.id === id);
+    if (!entry) return false;
+    const request = typeof entry.node === "string";
+    const kind = request ? "Request" : entry.parent ? "Folder" : "Collection";
+    const name = request ? items.find((i) => i.id === id).name : entry.node.name;
+    const removed = new Set(entries([entry.node]).map((e) => e.id));
     const keep = (id) => !removed.has(id);
+    const remaining = items.filter((i) => keep(i.id));
+    if (shared && !savedDoc.items.some((item) => keep(item.id))) {
+      toast("Team workspaces need one saved request. Add another request first.");
+      return false;
+    }
+    if (removed.has(sendingId)) {
+      toast("Stop the active request before deleting it.");
+      return false;
+    }
+    const contents = request ? "" : ` and all its contents (${entry.count} request${entry.count === 1 ? "" : "s"})`;
+    if (!(await confirmDialog(
+      `Delete ${kind.toLowerCase()} “${name}”${contents}? This cannot be undone.`,
+    ))) return false;
+    entry.list.splice(entry.index, 1);
     const prune = (prev) =>
       Object.fromEntries(Object.entries(prev).filter(([id]) => keep(id)));
-    const next = organize(remaining, layout.filter((node) => node.id !== root.id));
+    const next = organize(remaining, tree);
     if (!(await commitTree(next, prune(policies)))) return false;
-    personal((rows) => rows.filter(
-      (v) => !(v.tabToken && v.scope === "Collection" && v.target === root.name),
+    if (!entry.parent) personal((rows) => rows.filter(
+      (v) => !(v.tabToken && v.scope === "Collection" && v.target === name),
     ));
+    saveStars(stars.filter(keep));
     setFiles(prune);
     R(prune);
     setSnapshots((list) => list.filter((item) => keep(item.id)));
@@ -608,7 +620,7 @@ function App({ user }) {
     }
     F("");
     filterStars(false);
-    toast("Collection removed.");
+    toast(`${kind} removed.`);
     return true;
   }
   async function place(next, item, parentId, copyOf) {
@@ -1182,6 +1194,23 @@ function App({ user }) {
     personal(next);
     toast("Saved {{" + name + "}} for this session");
   }
+  const nodes = entries(layout);
+  function collectionTree(filtered, searching) {
+    return (
+      <CollectionTree
+        {...{ doc, nodes, filtered, searching, collapsed, stars, toggleStar, add, open, toast, duplicateRequest, deleteEntry }}
+        r={noTab ? null : r}
+        exportRoot={download}
+        readOnly={view || saving}
+        collapse={C}
+        configure={r ? editScope : undefined}
+        commit={async (next) => {
+          if (!(await approveMove(next))) return false;
+          return commitTree(next);
+        }}
+      />
+    );
+  }
   if (!r && !shared)
     return (
       <>
@@ -1225,7 +1254,9 @@ function App({ user }) {
                 <Plus />
               </button>
             </div>
-            <section>
+            {layout.length ? (
+              <nav className="tree" aria-label="Collections">{collectionTree([], false)}</nav>
+            ) : <section>
               <Layers />
               <strong>No collections yet</strong>
               <p>
@@ -1235,7 +1266,7 @@ function App({ user }) {
               <button className="outline" onClick={() => file.current.click()}>
                 <Upload /> Import
               </button>
-            </section>
+            </section>}
           </div>
           <div className="emptyHome">
             <div className="welcomeMark">
@@ -1333,7 +1364,6 @@ function App({ user }) {
   const pathParams = pathParamsFor(r);
   const paramCount =
     pathParams.length + paramsFor(r).filter((x) => x.enabled).length;
-  const nodes = entries(layout);
   const currentPath = nodes.find((e) => e.id === r.id)?.parents || [];
   const currentFolder = currentPath.at(-1);
   function setTokenValue(key, value, scope, target) {
@@ -1733,31 +1763,7 @@ function App({ user }) {
                   : "No matching requests."}
               </p>
             ) : (
-              <CollectionTree
-                duplicateRequest={duplicateRequest}
-                deleteCollection={deleteCollection}
-                exportRoot={download}
-                {...{
-                  doc,
-                  nodes,
-                  r: noTab ? null : r,
-                  filtered,
-                  collapsed,
-                  stars,
-                  toggleStar,
-                  add,
-                  open,
-                  toast,
-                }}
-                searching={!!filter || onlyStars}
-                readOnly={view || saving}
-                collapse={C}
-                configure={editScope}
-                commit={async (next) => {
-                  if (!(await approveMove(next))) return false;
-                  return commitTree(next);
-                }}
-              />
+              collectionTree(filtered, !!filter || onlyStars)
             )}
           </div>
           <footer>
@@ -1970,19 +1976,9 @@ function App({ user }) {
                 <>
                   <hr />
                   <button
-                    disabled={saving || items.length === 1}
+                    disabled={saving || sending || (shared && items.length === 1)}
                     className="dangerAction"
-                    onClick={async () => {
-                      if (!(await confirmDialog("Remove this request?"))) return;
-                      const next = organize(items.filter((i) => i !== r), layout);
-                      const nextPolicies = { ...policies };
-                      delete nextPolicies[r.id];
-                      if (!(await commitTree(next, nextPolicies))) return;
-                      const remaining = tabs.filter((id) => id !== r.id);
-                      setTabs(remaining);
-                      select(remaining.at(-1) ?? null);
-                      expandPane(false);
-                    }}
+                    onClick={() => deleteEntry(r.id)}
                   >
                     <Trash2 /> Delete request
                   </button>

@@ -179,11 +179,15 @@ export function loadWorkspace(stored, legacy, defaults) {
 export function addFolder(doc, parentId, name) {
   const layout = structuredClone(doc.layout);
   const target = entries(layout).find((e) => e.id === parentId);
-  if (!target?.node.children || target.depth >= maxDepth)
+  if (!target || target.depth > maxDepth || (target.node.children && target.depth === maxDepth))
     throw Error("Choose a folder below the depth limit.");
   if (!name.trim()) throw Error("Enter a folder name.");
   const next = folder(name.trim());
-  target.node.children.push(next);
+  if (typeof target.node === "string") {
+    // Wrap a request in place so runner and export order stay unchanged.
+    next.children.push(target.node);
+    target.list[target.index] = next;
+  } else target.node.children.push(next);
   return { ...doc, layout };
 }
 

@@ -62,7 +62,9 @@ With existing dependencies, run `npm run dev -- --host localhost --port 43828 --
 
 ### Organize collections
 
-Use the three-dot menu beside a collection or folder to create a folder. You can rename folders and remove empty ones. Drag a row onto a folder or collection to move it inside, or drop near a row’s top or bottom edge to reorder. Clear search before dragging. Moving a folder carries its contents. Moving between collections changes which collection variables and inherited authorization apply.
+Use the three-dot menu beside a collection or folder to create a subfolder. On a request, enter a folder name and choose **Move into new folder** to put that request in a new folder at its current position. Right-click a row or open its three-dot menu to **Delete request** or **Delete folder**. Confirming folder deletion removes all nested folders and requests. A team workspace must keep at least one saved request.
+
+Drag a row onto a folder or collection to move it inside, or drop near a row’s top or bottom edge to reorder. Clear search before dragging. Moving a folder carries its contents. Moving between collections changes which collection variables and inherited authorization apply.
 
 Focus a row and use Alt + Up or Down to reorder siblings, Alt + Right to nest under the preceding folder and Alt + Left to move out one level. The menu also offers move controls for keyboard and touch. The runner follows tree order. Folders can nest up to 100 levels.
 
