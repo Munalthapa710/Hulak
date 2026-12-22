@@ -5,9 +5,9 @@ import { grantStatus } from "../lib/advanced-auth.js";
 import { OAuthGrant } from "./AdvancedAuth.jsx";
 import "../styles/authorization.css";
 
-function TokenInput({ inputRef, value, onChange, className = "", ...props }) {
+function TokenInput({ inputRef, value, onChange, className = "", allowReference = true, ...props }) {
   const [visible, reveal] = useState(false);
-  const reference = value.trimStart().startsWith("{{");
+  const reference = allowReference && value.trimStart().startsWith("{{");
   const action = visible ? "Hide token" : "Show token";
   return (
     <div className="tokenInput">
@@ -111,7 +111,9 @@ function BearerField({ value, change, group, editor }) {
 function TokenCard({ name, group, editor, info, close }) {
   const fresh = info.scope === "Unresolved";
   const [scope, choose] = useState(fresh ? "Collection" : info.scope);
-  const [secret, setSecret] = useState("");
+  const saved = editor.savedValue(name, info);
+  const [draft, setSecret] = useState(null);
+  const secret = draft ?? saved;
   const [error, report] = useState("");
   const target = fresh
     ? { Collection: group, Environment: editor.env, Global: "" }[scope]
@@ -129,10 +131,11 @@ function TokenCard({ name, group, editor, info, close }) {
     <div className="tokenCard" role="group" aria-label={"Variable " + name}>
       <div className="tokenEntry">
         <TokenInput
+          allowReference={false}
           autoComplete="new-password"
           maxLength={8192}
           aria-label={"Value for " + name}
-          placeholder={(fresh ? "Set " : "Replace ") + name}
+          placeholder={"Set " + name}
           value={secret}
           onChange={(e) => {
             report("");
@@ -142,14 +145,13 @@ function TokenCard({ name, group, editor, info, close }) {
             e.preventDefault();
             const pasted = e.clipboardData.getData("text/plain").trim();
             if (!pasted) return;
-            const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
-            const next = value.slice(0, selectionStart) + pasted + value.slice(selectionEnd);
-            if (/[\r\n]/.test(next) || next.length > maxLength) {
+            const { maxLength } = e.currentTarget;
+            if (/[\r\n]/.test(pasted) || pasted.length > maxLength) {
               report(`Paste one token of at most ${maxLength} characters.`);
               return;
             }
-            setSecret(next);
-            submit(next);
+            setSecret(pasted);
+            submit(pasted);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -162,7 +164,7 @@ function TokenCard({ name, group, editor, info, close }) {
         <button
           type="button"
           aria-label="Save token"
-          disabled={!secret.trim()}
+          disabled={!secret.trim() || secret === saved}
           onClick={() => submit()}
         >
           <Check />

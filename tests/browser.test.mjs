@@ -1103,7 +1103,11 @@ try {
     .locator(".tokenCard")
     .getByText("Collection", { exact: true })
     .waitFor();
-  assert.equal(await secret.inputValue(), "");
+  assert.equal(await secret.inputValue(), "dummy-first");
+  assert.equal(await secret.getAttribute("type"), "password");
+  await click(blank, "Show token");
+  assert.equal(await secret.getAttribute("type"), "text");
+  assert.equal(await secret.inputValue(), "dummy-first");
   await secret.fill("dummy-second");
   await click(blank, "Save token");
   await token.click();
@@ -1116,7 +1120,8 @@ try {
   }, text);
   await secret.focus();
   await pasteToken("   ");
-  assert.equal(await secret.inputValue(), "");
+  assert.equal(await secret.inputValue(), "dummy-second");
+  assert.equal(await secret.getAttribute("type"), "password");
   await pasteToken("x".repeat(8193));
   await blank.locator(".tokenCard [role=alert]").waitFor();
   await pasteToken("  dummy-pasted\n");
@@ -1139,6 +1144,9 @@ try {
   assert.equal(await token.inputValue(), "{{TOKEN}}");
   await token.click();
   await blank.getByText("Saved privately in this tab", { exact: true }).waitFor();
+  assert.equal(await secret.getAttribute("type"), "password");
+  await click(blank, "Show token");
+  assert.equal(await secret.inputValue(), "dummy-pasted");
   await pasteToken("dummy-replacement");
   await secret.waitFor({ state: "detached" });
   await blank.reload();

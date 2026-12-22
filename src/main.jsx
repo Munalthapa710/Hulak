@@ -2188,6 +2188,13 @@ function App({ user }) {
                       policies,
                     ),
                     save: setTokenValue,
+                    savedValue: (key, { scope, target }) => {
+                      const row = scope === "Folder"
+                        ? policies[target]?.variables?.find((v) => v.key === key && !v.disabled)
+                        : privateRows.find((v) => v.enabled && v.key === key &&
+                            v.scope === scope && v.target === target);
+                      return row?.value ?? "";
+                    },
                     manage: (scope, target) => {
                       if (scope === "Folder") return editScope(target);
                       selectVariableScope(scope);
