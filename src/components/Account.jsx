@@ -1,4 +1,5 @@
 import { confirmDialog } from "../lib/dialogs.js";
+import { clearTabTokens } from "../lib/tab-tokens.js";
 import React, { useState, useEffect } from "react";
 import hulakLogo from "../../assets/hulak-logo.png";
 import {
@@ -128,6 +129,7 @@ export function Account({ user, dialog = false, initialMode = "login" }) {
         remember: body.remember === "on",
         action: user ? "logout" : mode,
       });
+      if (user) clearTabTokens();
       if (user && !inviting) location.assign("/");
       else location.reload();
     } catch (e) {

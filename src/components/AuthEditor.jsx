@@ -193,7 +193,7 @@ function TokenCard({ name, group, editor, info, close }) {
         </button>
       </div>
       <small>
-        <LockKeyhole /> Private · this session only
+        <LockKeyhole /> {info.tabToken ? "Saved privately in this tab" : "Private · this tab only"}
       </small>
       {error && <div role="alert">{error}</div>}
     </div>

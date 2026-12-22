@@ -1106,6 +1106,19 @@ try {
       () => !/dummy-second|dummy-pasted/.test(JSON.stringify(localStorage)),
     ),
   );
+  await blank.reload();
+  await click(blank, "Authorization");
+  assert.equal(await token.inputValue(), "{{TOKEN}}");
+  await token.click();
+  await blank.getByText("Saved privately in this tab", { exact: true }).waitFor();
+  await pasteToken("dummy-replacement");
+  await secret.waitFor({ state: "detached" });
+  await blank.reload();
+  const afterRefresh = blank.waitForRequest(base + "/api/demo?limit=3&page=1");
+  await click(blank, "Send");
+  assert.equal((await afterRefresh).headers().authorization, "Bearer dummy-replacement");
+  await blank.locator(".badge").waitFor();
+  assert.ok(await blank.evaluate(() => !JSON.stringify(localStorage).includes("dummy-replacement")));
   await click(blank, "Organize Users");
   await click(blank, "Delete collection");
   assert.match(
@@ -1122,6 +1135,7 @@ try {
       .getByRole("button", { name: "Organize " + group, exact: true })
       .waitFor({ state: "detached" });
     if (group === "Users") {
+      assert.ok(await blank.evaluate(() => !JSON.stringify(sessionStorage).includes("dummy-replacement")));
       assert.equal(await blank.locator(".tree .containerName").count(), 2);
       assert.equal(
         await blank.getByLabel("Request name").inputValue(),

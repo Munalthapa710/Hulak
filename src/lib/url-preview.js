@@ -70,7 +70,7 @@ export function previewValues(rows, group, env, path, policies) {
       };
     } catch (e) {
       if (e.message === "private")
-        return { ...meta, value: "Hidden", masked: true };
+        return { ...meta, value: "Hidden", masked: true, ...(row.tabToken && { tabToken: true }) };
       if (e.message === "dynamic")
         return { ...meta, value: "Generated when sent" };
       return { ...meta, value: "Unresolved reference", missing: true };

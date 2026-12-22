@@ -141,6 +141,7 @@ import { Variables, References } from "./components/Variables.jsx";
 import { values, importedRows, protectedKey } from "./lib/variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./components/Account";
+import { restoreTokens, storeTokens } from "./lib/tab-tokens.js";
 const release = "https://github.com/Munalthapa710/hulak-downloads/releases";
 function desktopInstaller({ userAgentData, userAgent, platform, maxTouchPoints }) {
   const os = userAgentData?.platform || platform || "";
@@ -237,9 +238,14 @@ function App({ user }) {
   });
   const [vault, setVault] = useVault(varKey),
     [social, setSocial] = useState(null);
-  const [privateRows, personal] = useState(() =>
+  const [restored] = useState(() => restoreTokens(
+    varKey,
     JSON.parse(localStorage.getItem(varKey) || "[]"),
-  );
+    initial.policies || (shared
+      ? JSON.parse(localStorage.getItem(varKey + ":policies") || "{}")
+      : {}),
+  ));
+  const [privateRows, personal] = useState(restored.rows);
   const [teamRows, publicRows] = useState([]);
   const rows = [...teamRows, ...privateRows];
   function persist(list) {
@@ -311,13 +317,7 @@ function App({ user }) {
     [variableImport, reviewImport] = useState(null),
     [pastedCurl, pasteCurl] = useState(""),
     [env, E] = useState(() => localStorage.getItem(varKey + ":env") || "Local"),
-    [policies, setPolicies] = useState(
-      () =>
-        initial.policies ||
-        (shared
-          ? JSON.parse(localStorage.getItem(varKey + ":policies") || "{}")
-          : {}),
-    ),
+    [policies, setPolicies] = useState(restored.policies),
     [editingScope, editScope] = useState(null),
     [variableScope, selectVariableScope] = useState("Global"),
     [hiddenSidebar, hideSidebar] = useState(false),
@@ -369,6 +369,13 @@ function App({ user }) {
       // Tabs remain available for this session if browser storage is unavailable.
     }
   }, [varKey, tabs, active]);
+  React.useLayoutEffect(() => {
+    try {
+      storeTokens(varKey, privateRows, policies);
+    } catch {
+      toast("Browser storage unavailable. Tokens will be lost on refresh.");
+    }
+  }, [varKey, privateRows, policies]);
   const changedTabs = React.useMemo(() => {
     const savedById = new Map(savedDoc.items.map((item) => [item.id, item]));
     const changed = new Set();
@@ -581,6 +588,9 @@ function App({ user }) {
       Object.fromEntries(Object.entries(prev).filter(([id]) => keep(id)));
     const next = organize(remaining, layout.filter((node) => node.id !== root.id));
     if (!(await commitTree(next, prune(policies)))) return false;
+    personal((rows) => rows.filter(
+      (v) => !(v.tabToken && v.scope === "Collection" && v.target === root.name),
+    ));
     setFiles(prune);
     R(prune);
     setSnapshots((list) => list.filter((item) => keep(item.id)));
@@ -1330,9 +1340,9 @@ function App({ user }) {
     if (view || saving) throw Error("Workspace is read-only.");
     if (scope === "Folder") {
       const variables = policies[target].variables.map((v) =>
-        v.key === key && !v.disabled ? { ...v, value, type: "secret" } : v,
+        v.key === key && !v.disabled ? { ...v, value, type: "secret", tabToken: true } : v,
       );
-      configure(target, { variables });
+      if (!configure(target, { variables })) throw Error("Could not save folder token.");
     } else {
       const match = (v) =>
         v.key === key && v.scope === scope && v.target === target;
@@ -1345,12 +1355,13 @@ function App({ user }) {
         enabled: true,
         shared: false,
         private: true,
+        tabToken: true,
       });
       checkRows(next);
       persist(next);
       personal(next);
     }
-    toast("Private token set for this session.");
+    toast("Private token saved for this tab.");
   }
   const inherited = resolvePolicy(currentPath, policies);
   const variableContext = { r, env, rows, path: currentPath, policies };
