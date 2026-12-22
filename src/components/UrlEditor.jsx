@@ -168,6 +168,7 @@ export function UrlEditor({
     showList(false);
   }
   function later() {
+    if (active?.keyboard) return;
     clearTimeout(timer.current);
     clearTimeout(hoverTimer.current);
     hovering.current = null;
@@ -175,7 +176,7 @@ export function UrlEditor({
       if (!ref.current?.querySelector(".urlHint:focus-within")) hide();
     }, 180);
   }
-  function select(marker) {
+  function select(marker, keyboard = false) {
     clearTimeout(timer.current);
     clearTimeout(hoverTimer.current);
     hovering.current = null;
@@ -185,6 +186,7 @@ export function UrlEditor({
       Math.max(10, Math.min(rect.left, window.innerWidth - 350)) - parent.left;
     show({
       key: marker.dataset.key,
+      keyboard,
       left,
       above: parent.bottom > window.innerHeight - 150 && parent.top > 150,
     });
@@ -216,7 +218,7 @@ export function UrlEditor({
           pos >= Number(el.dataset.start) && pos <= Number(el.dataset.end),
       ) ||
       (force && all[0]);
-    if (marker) select(marker);
+    if (marker) select(marker, force);
     else hide();
   }
   useLayoutEffect(() => {
@@ -289,7 +291,8 @@ export function UrlEditor({
           sync();
           // Chromium resets a long input's scroll position when a card
           // button takes focus. Keep that button and its list mounted.
-          if (!ref.current.querySelector(".urlHint:focus-within")) hide();
+          // A pending scroll event from End can arrive after Alt+Down.
+          if (!active?.keyboard && !ref.current.querySelector(".urlHint:focus-within")) hide();
         },
         onClick: () => caret(),
         onFocus: () => caret(),

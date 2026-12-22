@@ -1595,6 +1595,7 @@ try {
     () => document.querySelector(".urlEditor input").scrollLeft > 0,
   );
   await fieldURL.press("Alt+ArrowDown");
+  await fieldURL.evaluate((input) => input.dispatchEvent(new Event("scroll")));
   await click(scoped, "Variables in request");
   await hint.locator(".urlVariableList button").first().click();
   await dialog.waitFor();
