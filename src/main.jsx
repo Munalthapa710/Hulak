@@ -1359,13 +1359,23 @@ function App({ user }) {
     pathParams.length + paramsFor(r).filter((x) => x.enabled).length;
   const currentPath = nodes.find((e) => e.id === r.id)?.parents || [];
   const currentFolder = currentPath.at(-1);
-  function setTokenValue(key, value, scope, target) {
+  function setTokenValue(key, value, scope, target, collection) {
     if (view || saving) throw Error("Workspace is read-only.");
+    // Save just the request's authorization reference, never its other drafts.
+    // Collection authorization is already persisted by configure().
+    const changedAuth = !collection && policies[r.id]?.auth &&
+      policies[r.id] !== savedDoc.policies[r.id];
+    const savedPoliciesNext = { ...savedDoc.policies };
+    if (changedAuth) savedPoliciesNext[r.id] = policies[r.id];
+    let nextRows = privateRows;
+    let nextPolicies = policies;
     if (scope === "Folder") {
       const variables = policies[target].variables.map((v) =>
         v.key === key && !v.disabled ? { ...v, value, type: "secret", tabToken: true } : v,
       );
-      if (!configure(target, { variables })) throw Error("Could not save folder token.");
+      const folder = { ...policies[target], variables };
+      nextPolicies = { ...policies, [target]: folder };
+      savedPoliciesNext[target] = folder;
     } else {
       const match = (v) =>
         v.key === key && v.scope === scope && v.target === target;
@@ -1381,10 +1391,17 @@ function App({ user }) {
         tabToken: true,
       });
       checkRows(next);
-      persist(next);
-      personal(next);
+      if (privateRows.some((v) => match(v) && !v.private)) persist(next);
+      nextRows = next;
     }
-    toast("Private token saved for this tab.");
+    if (changedAuth || scope === "Folder") {
+      const snapshot = { ...savedDoc, policies: savedPoliciesNext };
+      persistLocal(snapshot);
+      rememberDoc(snapshot);
+    }
+    storeTokens(varKey, nextRows, nextPolicies);
+    if (scope === "Folder") setPolicies(nextPolicies);
+    else personal(nextRows);
   }
   const inherited = resolvePolicy(currentPath, policies);
   const variableContext = { r, env, rows, path: currentPath, policies };

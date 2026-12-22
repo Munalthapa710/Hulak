@@ -1092,7 +1092,13 @@ try {
     await blank.getByLabel("Token scope").inputValue(),
     "Collection",
   );
-  await secret.fill("dummy-first");
+  await secret.pressSequentially("dummy-first");
+  assert.equal(await secret.inputValue(), "dummy-first");
+  await blank.reload();
+  await click(blank, "Authorization");
+  assert.equal(await token.inputValue(), "{{TOKEN}}");
+  await token.click();
+  assert.equal(await secret.inputValue(), "dummy-first");
   await click(blank, "Show token");
   assert.equal(await secret.getAttribute("type"), "text");
   await click(blank, "Hide token");
@@ -1133,10 +1139,9 @@ try {
     (await sentToken).headers().authorization,
     "Bearer dummy-pasted",
   );
-  await click(blank, "Save");
   assert.ok(
     await blank.evaluate(
-      () => !/dummy-second|dummy-pasted/.test(JSON.stringify(localStorage)),
+      () => !/dummy-first|dummy-second|dummy-pasted/.test(JSON.stringify(localStorage)),
     ),
   );
   await blank.reload();

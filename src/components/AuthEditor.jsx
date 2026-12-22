@@ -41,7 +41,7 @@ function TokenInput({ inputRef, value, onChange, className = "", allowReference 
   );
 }
 
-function BearerField({ value, change, group, editor }) {
+function BearerField({ value, change, group, editor, collection }) {
   const name = value.match(/^\s*{{\s*([-\w.]{1,100})\s*}}\s*$/)?.[1];
   const [open, show] = useState(false);
   const box = useRef(null);
@@ -93,14 +93,8 @@ function BearerField({ value, change, group, editor }) {
       />
       {open && info && !editor.readOnly && (
         <TokenCard
-          key={JSON.stringify([
-            name,
-            group,
-            editor.env,
-            info.scope,
-            info.target,
-          ])}
-          {...{ name, group, editor, info }}
+          key={JSON.stringify([name, group, editor.env])}
+          {...{ name, group, editor, info, collection }}
           close={() => show(false)}
         />
       )}
@@ -108,7 +102,7 @@ function BearerField({ value, change, group, editor }) {
   );
 }
 
-function TokenCard({ name, group, editor, info, close }) {
+function TokenCard({ name, group, editor, info, collection, close }) {
   const fresh = info.scope === "Unresolved";
   const [scope, choose] = useState(fresh ? "Collection" : info.scope);
   const saved = editor.savedValue(name, info);
@@ -118,11 +112,14 @@ function TokenCard({ name, group, editor, info, close }) {
   const target = fresh
     ? { Collection: group, Environment: editor.env, Global: "" }[scope]
     : info.target;
-  function submit(value = secret) {
-    if (!value.trim()) return;
+  function submit(value = secret, done = true) {
+    const next = value.trim();
+    report("");
+    setSecret(value);
     try {
-      editor.save(name, value.trim(), scope, target);
-      close();
+      if (next !== saved || (next && !info.tabToken))
+        editor.save(name, next, scope, target, collection);
+      if (done) close();
     } catch (e) {
       report(e.message);
     }
@@ -137,10 +134,7 @@ function TokenCard({ name, group, editor, info, close }) {
           aria-label={"Value for " + name}
           placeholder={"Set " + name}
           value={secret}
-          onChange={(e) => {
-            report("");
-            setSecret(e.target.value);
-          }}
+          onChange={(e) => submit(e.target.value, false)}
           onPaste={(e) => {
             e.preventDefault();
             const pasted = e.clipboardData.getData("text/plain").trim();
@@ -150,7 +144,6 @@ function TokenCard({ name, group, editor, info, close }) {
               report(`Paste one token of at most ${maxLength} characters.`);
               return;
             }
-            setSecret(pasted);
             submit(pasted);
           }}
           onKeyDown={(e) => {
@@ -164,7 +157,7 @@ function TokenCard({ name, group, editor, info, close }) {
         <button
           type="button"
           aria-label="Save token"
-          disabled={!secret.trim() || secret === saved}
+          disabled={!secret.trim()}
           onClick={() => submit()}
         >
           <Check />
@@ -195,7 +188,7 @@ function TokenCard({ name, group, editor, info, close }) {
         </button>
       </div>
       <small>
-        <LockKeyhole /> {info.tabToken ? "Saved privately in this tab" : "Private · this tab only"}
+        <LockKeyhole /> {info.tabToken && saved && !error ? "Saved privately in this tab" : "Private · this tab only"}
       </small>
       {error && <div role="alert">{error}</div>}
     </div>
@@ -354,6 +347,7 @@ export function AuthEditor({
           ) : (
             <BearerField
               key={String(collection) + "oauth"}
+              collection={collection}
               editor={tokenEditor}
               group={group}
               value={settings.accessToken || ""}
@@ -363,6 +357,7 @@ export function AuthEditor({
         {settings.type === "bearer" && (
           <BearerField
             key={String(collection)}
+            collection={collection}
             editor={tokenEditor}
             group={group}
             value={settings.token || ""}
