@@ -1078,16 +1078,32 @@ try {
   assert.equal(await secret.inputValue(), "");
   await secret.fill("dummy-second");
   await click(blank, "Save token");
+  await token.click();
+  const pasteToken = (text) => secret.evaluate((input, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    input.dispatchEvent(new ClipboardEvent("paste", {
+      clipboardData, bubbles: true, cancelable: true,
+    }));
+  }, text);
+  await secret.focus();
+  await pasteToken("   ");
+  assert.equal(await secret.inputValue(), "");
+  await pasteToken("x".repeat(8193));
+  await blank.locator(".tokenCard [role=alert]").waitFor();
+  await pasteToken("  dummy-pasted\n");
+  await secret.waitFor({ state: "detached" });
+  assert.equal(await token.inputValue(), "{{TOKEN}}");
   const sentToken = blank.waitForRequest(base + "/api/demo?limit=3&page=1");
   await click(blank, "Send");
   assert.equal(
     (await sentToken).headers().authorization,
-    "Bearer dummy-second",
+    "Bearer dummy-pasted",
   );
   await click(blank, "Save");
   assert.ok(
     await blank.evaluate(
-      () => !JSON.stringify(localStorage).includes("dummy-second"),
+      () => !/dummy-second|dummy-pasted/.test(JSON.stringify(localStorage)),
     ),
   );
   await click(blank, "Organize Users");

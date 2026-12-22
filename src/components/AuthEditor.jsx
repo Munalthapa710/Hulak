@@ -116,10 +116,10 @@ function TokenCard({ name, group, editor, info, close }) {
   const target = fresh
     ? { Collection: group, Environment: editor.env, Global: "" }[scope]
     : info.target;
-  function submit() {
-    if (!secret.trim()) return;
+  function submit(value = secret) {
+    if (!value.trim()) return;
     try {
-      editor.save(name, secret.trim(), scope, target);
+      editor.save(name, value.trim(), scope, target);
       close();
     } catch (e) {
       report(e.message);
@@ -134,7 +134,23 @@ function TokenCard({ name, group, editor, info, close }) {
           aria-label={"Value for " + name}
           placeholder={(fresh ? "Set " : "Replace ") + name}
           value={secret}
-          onChange={(e) => setSecret(e.target.value)}
+          onChange={(e) => {
+            report("");
+            setSecret(e.target.value);
+          }}
+          onPaste={(e) => {
+            e.preventDefault();
+            const pasted = e.clipboardData.getData("text/plain").trim();
+            if (!pasted) return;
+            const { value, selectionStart, selectionEnd, maxLength } = e.currentTarget;
+            const next = value.slice(0, selectionStart) + pasted + value.slice(selectionEnd);
+            if (/[\r\n]/.test(next) || next.length > maxLength) {
+              report(`Paste one token of at most ${maxLength} characters.`);
+              return;
+            }
+            setSecret(next);
+            submit(next);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -147,7 +163,7 @@ function TokenCard({ name, group, editor, info, close }) {
           type="button"
           aria-label="Save token"
           disabled={!secret.trim()}
-          onClick={submit}
+          onClick={() => submit()}
         >
           <Check />
         </button>
