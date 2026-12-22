@@ -139,6 +139,28 @@ async function checkScriptPaneResize(page, base) {
   await page.goto(base);
   await importBrowserRequests(page, base);
   await click(page, "Scripts");
+  await click(page, "Post-response");
+  await page.getByLabel("Post-response script").fill('pm.test("saved script runs", () => pm.expect(pm.response.code).to.equal(200));');
+  await click(page, "Pre-request");
+  const before = page.getByLabel("Pre-request script");
+  assert.equal(await before.inputValue(), "");
+  assert.equal(await before.getAttribute("placeholder"), null);
+  assert.equal(await page.getByRole("button", { name: "Pre-request" }).locator("i").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Post-response" }).locator("i").count(), 1);
+  await click(page, "Save");
+  const response = Promise.withResolvers();
+  await page.route("**/api/demo?*", async (route) => {
+    await response.promise;
+    await route.continue();
+  }, { times: 1 });
+  await click(page, "Send");
+  await page.getByRole("status", { name: "Waiting for response" }).waitFor();
+  assert.equal(await page.locator("dialog.relayConfirm").count(), 0);
+  assert.equal(await page.locator(".requestSpinner").isVisible(), true);
+  response.resolve();
+  await page.locator(".response .badge").waitFor();
+  await click(page, "Test");
+  await page.locator(".code").getByText("PASS saved script runs").waitFor();
   const divider = page.getByRole("separator", { name: "Resize request editor" });
   await divider.focus();
   for (let i = 0; i < 12; i++) await divider.press("ArrowUp");
