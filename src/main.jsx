@@ -142,6 +142,7 @@ import { values, importedRows, protectedKey } from "./lib/variables.js";
 import { Play, CodeXml } from "lucide-react";
 import { Account, Session, Invite } from "./components/Account";
 import { restoreTokens, storeTokens } from "./lib/tab-tokens.js";
+import { InstallWebApp } from "./components/InstallWebApp.jsx";
 const release = "https://github.com/Munalthapa710/hulak-downloads/releases";
 function desktopInstaller({ userAgentData, userAgent, platform, maxTouchPoints }) {
   const os = userAgentData?.platform || platform || "";
@@ -162,6 +163,8 @@ function DesktopDownload() {
   const installer = desktopInstaller(navigator);
   const label = installer ? `Download Hulak for ${installer.system}` : "Choose a desktop installer";
   return (
+    <>
+    <InstallWebApp system={installer?.system} />
     <a
       className="desktopDownload"
       href={installer ? `${release}/download/v1.0.0/${installer.file}` : `${release}/tag/v1.0.0`}
@@ -169,10 +172,11 @@ function DesktopDownload() {
       target={installer ? undefined : "_blank"}
       rel="noopener noreferrer"
       aria-label={label}
-      title={installer ? `${label} (.${installer.file.split(".").at(-1)})` : label}
+      title={installer ? `${label} (.${installer.file.split(".").at(-1)}, unsigned)` : label}
     >
       <Download aria-hidden="true" />
     </a>
+    </>
   );
 }
 const root = location.origin;

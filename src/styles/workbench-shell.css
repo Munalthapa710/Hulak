@@ -121,6 +121,15 @@ header .brand svg {
 header button {
   padding: 5px 8px;
 }
+header .installWebApp {
+  white-space: nowrap;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  header .installWebApp {
+    display: none;
+  }
+}
 header .desktopDownload {
   display: inline-flex;
   align-items: center;

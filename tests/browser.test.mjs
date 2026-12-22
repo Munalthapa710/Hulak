@@ -897,6 +897,11 @@ try {
       assert.equal(await link.getAttribute("href"),
         file ? `${releaseUrl}/download/v1.0.0/${file}` : `${releaseUrl}/tag/v1.0.0`);
       if (file) {
+        await click(page, "Install web app");
+        const help = page.getByRole("dialog", { name: "Install Hulak" });
+        await help.getByText(/Chrome or Edge/).waitFor();
+        if (platform === "MacIntel") await help.getByText(/Add to Dock/).waitFor();
+        await help.getByRole("button", { name: "Done" }).click();
         await page.route(`${releaseUrl}/download/v1.0.0/${file}`, (route) =>
           route.fulfill({
             headers: { "Content-Disposition": `attachment; filename=${file}` },
@@ -922,6 +927,13 @@ try {
   });
   await demoPage.goto(base);
   await demoPage.getByText("Start your workspace").waitFor();
+  await demoPage.evaluate(() => {
+    const offer = new Event("beforeinstallprompt", { cancelable: true });
+    offer.prompt = async () => window.dispatchEvent(new Event("appinstalled"));
+    window.dispatchEvent(offer);
+  });
+  await click(demoPage, "Install web app");
+  await demoPage.locator(".installWebApp").waitFor({ state: "detached" });
   const installer = "Hulak.Setup.1.0.0.exe";
   const installerUrl = `https://github.com/Munalthapa710/hulak-downloads/releases/download/v1.0.0/${installer}`;
   const downloadApp = demoPage.getByRole("link", { name: "Download Hulak for Windows" });
