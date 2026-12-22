@@ -126,6 +126,7 @@ export async function checkCollectionParity(page, base) {
   await click("Organize Child");
   await click("Delete folder");
   await confirm();
+  await page.getByLabel("Organize Child").waitFor({ state: "detached" });
   await page.reload();
   await request("Route 2").waitFor();
   assert.equal(

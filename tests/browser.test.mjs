@@ -635,14 +635,8 @@ try {
     await sandboxPage.locator(".entry").filter({ hasText: name }).click();
     await click(sandboxPage, "Scripts");
     await click(sandboxPage, "Post-response");
-    if (name === "Read fixture") {
-      await click(sandboxPage, "Send");
-      await respondToPopup(sandboxPage, "Cancel");
-      await sandboxPage.getByRole("button", { name: "Send", exact: true }).waitFor();
-      assert.equal(await sandboxPage.locator(".badge").count(), 0);
-    }
     await click(sandboxPage, "Send");
-    await respondToPopup(sandboxPage);
+    assert.equal(await sandboxPage.locator("dialog.relayConfirm").count(), 0);
     await sandboxPage.locator(".badge").waitFor();
     await click(sandboxPage, "Test");
     for (const test of tests)
