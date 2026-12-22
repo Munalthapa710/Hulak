@@ -744,17 +744,6 @@ function App({ user }) {
     O("Body");
     if (!iteration.runState) {
       const phases = ["pre", "post"].filter((phase) => sourceFor(i, phase).trim());
-      const stored = savedDoc.items.find((item) => item.id === i.id);
-      // Imported and shared code can read variables and alter outgoing requests.
-      const needsApproval = phases.some(
-        (phase) => shared || (stored && sourceFor(stored, phase).trim()),
-      );
-      if (needsApproval && !(await confirmDialog(
-        "Run saved scripts once for this request? Review them in Scripts first. They can read variables and responses and change the request.",
-      ))) {
-        setSendingId(null);
-        return;
-      }
       for (const phase of phases) armScript(i, phase, true);
     }
     const controller = new AbortController();
