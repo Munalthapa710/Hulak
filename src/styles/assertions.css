@@ -2,7 +2,7 @@
   display: grid;
   gap: 9px;
   padding: 12px 0;
-  font-size: 13px;
+  font-size: 12px;
 }
 .check-heading,
 .check-heading label,
@@ -37,7 +37,7 @@
 }
 .check-editor p,
 .capture-response p {
-  font-size: 13px;
+  font-size: 12px;
 }
 .capture-response {
   border: none;
@@ -58,7 +58,7 @@
 .capture-response label {
   gap: 6px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
 }
 .capture-response input {
   font-weight: 400;

@@ -7,7 +7,7 @@
 }
 .reviews label {
   gap: 5px;
-  font-size: 13px;
+  font-size: 12px;
 }
 .reviews .row {
   flex-wrap: wrap;

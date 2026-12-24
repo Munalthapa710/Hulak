@@ -65,7 +65,7 @@
 }
 .relayPanel label {
   gap: 6px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 .relayPanel input,
@@ -112,7 +112,7 @@
 .relayLog {
   max-height: 150px;
   overflow: auto;
-  font-size: 13px;
+  font-size: 12px;
 }
 .relayLog .row {
   padding: 6px;

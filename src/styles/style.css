@@ -3,7 +3,7 @@
 }
 body {
   font:
-    14px "Segoe UI",
+    13px "Segoe UI",
     sans-serif;
   color: #202b3e;
   --line: #e2e6ed;
@@ -70,7 +70,7 @@ header {
   gap: 14px;
 }
 .brand {
-  font-size: 22px;
+  font-size: 21px;
   letter-spacing: -0.8px;
   padding-right: 25px;
   border-right: 1px solid var(--line);
@@ -117,7 +117,7 @@ i svg {
   background: #11a678;
 }
 small {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
   gap: 5px;
   white-space: nowrap;
@@ -154,7 +154,7 @@ aside {
   flex: 1;
   justify-content: center;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .switch .on,
 .selected,
@@ -175,7 +175,7 @@ textarea,
 }
 .search {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .search input,
 .url input,
@@ -194,7 +194,7 @@ textarea,
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: 12px;
   min-height: 38px;
 }
 .folder button:first-child {
@@ -259,11 +259,11 @@ article {
 .crumb {
   height: 68px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .crumb input {
   font-weight: 600;
-  font-size: 16px;
+  font-size: 15px;
   color: #202b3e;
 }
 .outline {
@@ -289,7 +289,7 @@ article {
 .url input {
   padding: 0 10px;
   font:
-    14px Consolas,
+    13px Consolas,
     monospace;
   height: 100%;
 }
@@ -297,7 +297,7 @@ article {
   height: 48px;
   min-width: 112px;
   gap: 12px;
-  font-size: 15px;
+  font-size: 14px;
 }
 .tabs {
   border-bottom: 1px solid var(--line);
@@ -311,7 +311,7 @@ article {
   padding: 0 2px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
-  font-size: 13px;
+  font-size: 12px;
 }
 .tabs .active {
   border-color: var(--accent);
@@ -328,7 +328,7 @@ article {
   padding-bottom: 15px;
 }
 h4 {
-  font-size: 13px;
+  font-size: 12px;
   margin: 17px 0 11px;
   font-weight: 600;
 }
@@ -343,7 +343,7 @@ h4 {
   border-bottom: 1px solid var(--line);
   padding: 7px 12px;
   height: 35px;
-  font-size: 13px;
+  font-size: 12px;
   border-radius: 0;
 }
 .grid > *:nth-child(3n + 1) {
@@ -355,7 +355,7 @@ h4 {
 .grid b {
   background: #f7f8fb;
   color: #586377;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .grid button {
   color: var(--muted);
@@ -368,7 +368,7 @@ textarea {
   height: 145px;
   resize: vertical;
   font:
-    14px/1.65 Consolas,
+    13px/1.65 Consolas,
     monospace;
 }
 .response {
@@ -395,7 +395,7 @@ textarea {
   overflow: auto;
   padding: 14px 26px;
   font:
-    14px/1.65 Consolas,
+    13px/1.65 Consolas,
     monospace;
   white-space: pre;
 }
@@ -423,7 +423,7 @@ textarea {
   box-shadow: 0 15px 60px #1e253630;
 }
 .dialog strong {
-  font-size: 18px;
+  font-size: 17px;
 }
 p {
   color: var(--muted);
@@ -508,7 +508,7 @@ center {
     gap: 3px;
   }
   .crumb input {
-    font-size: 14px;
+    font-size: 13px;
   }
   .crumb small {
     display: none;
@@ -522,7 +522,7 @@ center {
     display: none;
   }
   .brand {
-    font-size: 18px;
+    font-size: 17px;
   }
   .share {
     padding: 9px;
@@ -531,10 +531,10 @@ center {
     gap: 14px;
   }
   .tabs button {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .response strong {
-    font-size: 13px;
+    font-size: 12px;
   }
   .crumb {
     font-size: 11px;
@@ -543,13 +543,13 @@ center {
     padding: 7px;
   }
   .url input {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .editor {
     height: 220px;
   }
   .code {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .code div > span:first-child {
     margin-right: 10px;
@@ -568,7 +568,7 @@ center {
 .identity label,
 .dialog > label {
   gap: 7px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 .identity input,
@@ -577,7 +577,7 @@ center {
   width: 100%;
   min-height: 42px;
   font-weight: 400;
-  font-size: 14px;
+  font-size: 13px;
 }
 .identity a {
   display: flex;
@@ -616,7 +616,7 @@ center {
   }
   header button {
     padding-inline: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
   }
   header .brand {
     font-size: 0;
@@ -644,7 +644,7 @@ center {
 .tools {
   padding: 8px 24px 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 .tools button {
   padding: 6px 8px;
@@ -663,7 +663,7 @@ center {
 .references .found,
 .references .missing {
   font:
-    12px Consolas,
+    11.5px Consolas,
     monospace;
   background: #eaf8f1;
   color: #126144;
@@ -674,7 +674,7 @@ center {
 }
 .varOptions {
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: 12px;
 }
 .wide select {
   max-width: 220px;
@@ -702,17 +702,17 @@ center {
 }
 .variableRow input:not([type="checkbox"]) {
   font:
-    13px Consolas,
+    12px Consolas,
     monospace;
 }
 .variableRow select {
-  font-size: 12px;
+  font-size: 11.5px;
   padding: 6px 2px;
 }
 .variableRow.head {
   background: #f7f8fa;
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .wide input[type="checkbox"] {
@@ -725,7 +725,7 @@ center {
   color: #ac2336;
 }
 .wide p {
-  font-size: 13px;
+  font-size: 12px;
 }
 .runList label,
 .runList button {
@@ -743,7 +743,7 @@ center {
   .tools {
     padding-inline: 8px;
     gap: 2px;
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .tools button {
     padding: 7px 4px;
@@ -774,9 +774,9 @@ center {
     width: 100%;
   }
   .wide .row {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .wide .row button {
-    font-size: 12px;
+    font-size: 11.5px;
   }
 }

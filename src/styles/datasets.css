@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  font-size: 13px;
+  font-size: 12px;
   min-width: 0;
 }
 .data-runner .run-heading,
@@ -20,7 +20,7 @@
   flex-wrap: wrap;
 }
 .data-runner .run-heading strong {
-  font-size: 15px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .data-runner .run-heading small {

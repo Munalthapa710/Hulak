@@ -65,7 +65,7 @@ body .dialog .relayAccess {
   gap: 17px;
   align-items: stretch;
   font:
-    14px/1.45 "Segoe UI",
+    13px/1.45 "Segoe UI",
     Arial,
     sans-serif;
   color: #272727;
@@ -121,7 +121,7 @@ body .dialog .relayAccess {
   height: 30px;
 }
 body .relayAccess h2 {
-  font-size: 20px;
+  font-size: 19px;
   letter-spacing: -0.55px;
   line-height: 1.3;
   font-weight: 600;
@@ -136,7 +136,7 @@ body .dialog .relayAccess form {
   gap: 16px;
 }
 body .dialog .relayAccess label {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 18px;
   gap: 6px;
@@ -150,7 +150,7 @@ body .dialog .relayAccess input.outline {
   min-height: 38px;
   height: 38px;
   box-shadow: 0 1px 2px #00000006;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   padding: 8px 11px;
   outline: none;
@@ -188,7 +188,7 @@ body .dialog .relayAccess button.accessEye {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 12px;
   color: #646464;
   flex-wrap: wrap;
 }
@@ -216,7 +216,7 @@ body .dialog .relayAccess .accessLink {
   display: inline-flex;
   color: #1265cd;
   background: none;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   min-height: 0;
   padding: 0;
@@ -228,7 +228,7 @@ body .dialog .relayAccess button.primary,
 body .dialog .relayAccess button.outline {
   min-height: 39px;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
   width: 100%;
   font-weight: 600;
   border-radius: 5px;
@@ -253,14 +253,14 @@ body .dialog .relayAccess button.accessEye:hover {
 body .dialog .relayAccess a {
   color: #1969c5;
   justify-content: center;
-  font-size: 13px;
+  font-size: 12px;
 }
 body .relayAccess .accessOr {
   display: flex;
   align-items: center;
   gap: 12px;
   color: #767676;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .accessOr::before,
 .accessOr::after {
@@ -271,7 +271,7 @@ body .relayAccess .accessOr {
 }
 body .dialog .relayAccess p {
   color: #676767;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.55;
 }
 body .dialog .relayAccess [role="alert"] {
@@ -309,7 +309,7 @@ body .dialog .relayAccess .accessNotice {
   border-radius: 50%;
   background: #6f4cbd;
   color: white;
-  font-size: 20px;
+  font-size: 19px;
 }
 .profileHeader > div {
   min-width: 0;
@@ -352,7 +352,7 @@ body .emptyWorkspace {
 .emptyCollections > div b {
   gap: 8px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
 }
 .emptyCollections > div button {
   width: 30px;
@@ -374,7 +374,7 @@ body .emptyWorkspace {
 }
 .emptyCollections p {
   max-width: 220px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .emptyCollections section button {
   width: auto;
@@ -401,13 +401,13 @@ body .emptyWorkspace {
   height: 27px;
 }
 .emptyWorkspace .emptyHome h1 {
-  font-size: 23px;
+  font-size: 22px;
   letter-spacing: -0.6px;
   margin: 0;
   justify-content: center;
 }
 .welcomeLead {
-  font-size: 13px;
+  font-size: 12px;
   margin-bottom: 10px;
 }
 .emptyWorkspace button.welcomeAction {
@@ -419,7 +419,7 @@ body .emptyWorkspace {
   grid-template-columns: 24px minmax(0, 1fr) 16px;
   gap: 12px;
   text-align: left;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 550;
   background: var(--surface);
   border: 1px solid #414141;
@@ -431,7 +431,7 @@ body .emptyWorkspace {
 .emptyWorkspace .welcomeAction small {
   margin: 4px 0 0;
   line-height: 1.35;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 400;
   display: block;
 }
