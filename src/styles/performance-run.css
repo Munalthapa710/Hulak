@@ -27,10 +27,10 @@
   background: #f5f6fb;
   border-radius: 8px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .perfMetrics b {
-  font-size: 14px;
+  font-size: 13.5px;
   color: #202b3e;
   margin-top: 6px;
 }

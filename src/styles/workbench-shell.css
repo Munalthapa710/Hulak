@@ -87,7 +87,7 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font:
-    12px "Inter",
+    11.5px "Inter",
     "Segoe UI",
     sans-serif;
 }
@@ -96,10 +96,10 @@ body {
   padding: 0 12px;
   gap: 6px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 header .brand {
-  font-size: 14px;
+  font-size: 13.5px;
   letter-spacing: -0.4px;
   gap: 6px;
   padding-right: 12px;
@@ -123,7 +123,7 @@ header button {
 }
 header .installWebApp {
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 @media (max-width: 760px) {
   header .installWebApp {
@@ -160,7 +160,7 @@ header .quickJump kbd {
   color: var(--muted);
 }
 #root header :is(.share, .account, .workBtn) {
-  font-size: 11.5px;
+  font-size: 11px;
   background: transparent;
   color: var(--ink);
   padding: 4px 9px;
@@ -281,7 +281,7 @@ main .railPreferences {
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 13px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ink);
   background: var(--surface);
 }
@@ -304,7 +304,7 @@ main .railPreferences {
   background: var(--chosen);
 }
 .localAttachments p {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
   line-height: 1.6;
 }
@@ -353,7 +353,7 @@ main aside > .row button {
   padding: 5px 7px;
 }
 main aside footer {
-  font-size: 11.5px;
+  font-size: 11px;
   padding: 4px;
   color: var(--muted);
 }
@@ -473,12 +473,12 @@ main .tree .collectionNode small {
   order: 1;
 }
 main article > .crumb {
-  font-size: 12px;
+  font-size: 11.5px;
   gap: 5px;
   height: 44px;
 }
 main .crumb input {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink);
 }
 main .crumb > svg:first-child {
@@ -505,7 +505,7 @@ main .bar .url {
 }
 main .bar .url input {
   font:
-    13px "Segoe UI",
+    12.5px "Segoe UI",
     sans-serif;
 }
 main .bar .url select {
@@ -519,7 +519,7 @@ main article .bar .primary {
   border-radius: 7px;
   background: #397ce5;
   color: white;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   gap: 10px;
 }
@@ -538,7 +538,7 @@ main article .bar .sendGroup .primary {
 main article .bar .sendGroup .primary {
   border-radius: 5px 0 0 5px;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11.5px;
   padding: 0 18px;
   min-width: 0;
 }
@@ -562,7 +562,7 @@ main article .bar .sendGroup .sendArrow {
   white-space: nowrap;
   width: 100%;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .sendMenu button:hover {
   background: #393939;
@@ -579,7 +579,7 @@ main .responseHistory {
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .responseHistory select {
   max-width: 155px;
@@ -611,7 +611,7 @@ main .bodyModes {
   height: 14px;
 }
 main .request-toolbar.bodyModes {
-  font-size: 11.5px;
+  font-size: 11px;
   min-height: 40px;
   padding: 4px 0;
 }
@@ -633,7 +633,7 @@ main .bodyModes button + button {
   border: 1px solid var(--line);
   border-radius: 5px;
   margin-bottom: 10px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .bodySchema > div {
   display: flex;
@@ -648,7 +648,7 @@ main .bodyModes button + button {
 }
 main .bodySchema textarea {
   height: 90px;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 @media (min-width: 800px) {
   main .auth-editor .auth-fields:has(.bearerField) {
@@ -667,7 +667,7 @@ main .bodySchema textarea {
     content: "Bearer Token";
     grid-column: 1/-1;
     font-weight: 600;
-    font-size: 13px;
+    font-size: 12.5px;
     margin-bottom: 10px;
   }
   main .bearerField .tokenCard {
@@ -675,7 +675,7 @@ main .bodySchema textarea {
   }
   main .auth-fields:has(.bearerField) > label:first-child::after {
     content: "The Authorization header will be added when you send the request.";
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--muted);
     font-weight: 400;
     line-height: 1.5;
@@ -697,7 +697,7 @@ main .bodyModes small:empty {
 }
 main article > .tools {
   padding-block: 3px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 main .tools .references button:first-child {
   background: transparent;
@@ -721,7 +721,7 @@ main .response > .tabs {
 }
 main article .tabs > button {
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
   height: 27px;
   padding: 4px 8px;
@@ -758,7 +758,7 @@ main .request-field.labels,
 .variableRow.head {
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 main .parameterTable b {
   font-weight: 500;
@@ -793,12 +793,12 @@ main .paneDivider:hover:after {
 main .response > .row {
   height: 36px;
   gap: 10px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 main .response .code {
   background: var(--canvas);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 main article .editor .jsonBody .jsonSource textarea {
   background: transparent;
@@ -818,7 +818,7 @@ main article > .tabs > .tools {
   flex: none;
   padding: 0;
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 main article > .tabs > .tools .references {
   max-width: 175px;
@@ -836,7 +836,7 @@ main .response:has(.responseStart) > .tabs {
   flex: 1;
   gap: 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .responseStart button {
   gap: 5px;
@@ -845,7 +845,7 @@ main .response:has(.responseStart) > .tabs {
 }
 main .responseStart {
   align-self: center;
-  font-size: 11.5px;
+  font-size: 11px;
   gap: 7px;
   overflow-y: auto;
 }
@@ -855,7 +855,7 @@ main .responseStart svg {
 }
 main .response > .row > strong {
   color: var(--ink);
-  font-size: 11.5px;
+  font-size: 11px;
   margin-right: 6px;
 }
 main .response > .row > button[hidden] {
@@ -904,7 +904,7 @@ main .crumb .requestShare button {
   height: 23px;
   padding: 4px 10px;
   border-radius: 4px 0 0 4px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
 }
 main .crumb .requestShare button:last-child {
@@ -931,7 +931,7 @@ main .editorMenu {
   max-width: min(330px, 93vw);
   max-height: min(436px, 90dvh);
   overflow: auto;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 main .editorMenu button,
 main .editorMenu > label {
@@ -987,7 +987,7 @@ main .editorMenu .references button:first-child {
   background: transparent;
   color: inherit;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 400;
 }
 main .editorMenu .references button:first-child:hover {
@@ -1025,14 +1025,14 @@ main .bodySchema label {
     height: 38px;
   }
   main .crumb input {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   main .crumb .locationButton {
     color: #999;
   }
   main article > .tabs > button {
     height: 24px;
-    font-size: 11.5px;
+    font-size: 11px;
     padding: 3px 6px;
     gap: 5px;
   }
@@ -1127,7 +1127,7 @@ main .bodySchema label {
   overflow: auto;
   flex: 1;
   padding: 8px 14px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .responseTable > div {
   display: flex;
@@ -1194,7 +1194,7 @@ main .response .badge,
 }
 .statusBar button {
   height: 100%;
-  font-size: 11.5px;
+  font-size: 11px;
   padding: 0 7px;
   border-radius: 3px;
   gap: 6px;
@@ -1221,7 +1221,7 @@ main .response .badge,
   max-height: 65dvh;
 }
 .requestConsole p {
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .consoleItem {
   width: 100%;
@@ -1230,7 +1230,7 @@ main .response .badge,
   display: grid;
   grid-template-columns: 50px 1fr auto auto;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 11px;
   padding: 12px 4px;
 }
 .consoleItem span {
@@ -1455,7 +1455,7 @@ body [role="status"] {
   }
   main article > .tabs button {
     min-height: 34px;
-    font-size: 11.5px;
+    font-size: 11px;
   }
   main article .editor:has(.jsonBody) {
     height: clamp(256px, 36dvh, 335px);

@@ -2,7 +2,7 @@
   display: grid;
   gap: 9px;
   min-width: 0;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .relay-spec .spec-line,
 .relay-spec .spec-line label {
@@ -13,7 +13,7 @@
   min-width: 0;
 }
 .relay-spec .spec-line label {
-  font-size: 11.5px;
+  font-size: 11px;
   cursor: pointer;
 }
 .relay-spec .spec-line button {
@@ -30,7 +30,7 @@
   min-height: 140px;
   background: #f9faff;
   font:
-    12px/1.55 Consolas,
+    11.5px/1.55 Consolas,
     monospace;
   white-space: pre;
   overflow: auto;
@@ -60,7 +60,7 @@
 }
 @media (max-width: 600px) {
   .relay-spec .spec-line button {
-    font-size: 11.5px;
+    font-size: 11px;
     padding: 7px 5px;
   }
   .relay-spec .spec-line small {

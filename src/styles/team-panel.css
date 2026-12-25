@@ -33,12 +33,12 @@
   padding: 4px 12px;
 }
 .teamPanel section button {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--accent);
 }
 @media (max-width: 600px) {
   .teamPanel .switch button {
     padding: 7px;
-    font-size: 11.5px;
+    font-size: 11px;
   }
 }

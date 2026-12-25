@@ -27,7 +27,7 @@
   box-shadow: inset 0 2px var(--accent);
 }
 .tabScroll button {
-  font-size: 11.5px;
+  font-size: 11px;
   max-width: 184px;
 }
 .tabScroll button span {
@@ -55,7 +55,7 @@ main .requestTabMenu {
 }
 main .requestTabMenu button {
   width: 100%;
-  font-size: 12px;
+  font-size: 11.5px;
   text-align: left;
   justify-content: flex-start;
   padding: 8px 10px;
@@ -74,7 +74,7 @@ main .requestTabMenu button:enabled:hover {
   margin: 12px 0;
 }
 .paramsEditor button {
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .parameterTable {
   border: 1px solid var(--line);
@@ -87,7 +87,7 @@ main .requestTabMenu button:enabled:hover {
   align-items: center;
   height: 34px;
   border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .parameterTable > div:last-child {
   border: none;
@@ -95,7 +95,7 @@ main .requestTabMenu button:enabled:hover {
 .parameterTable > div:first-child {
   background: #f7f8fb;
   color: #536079;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .parameterTable input[type="checkbox"] {
   accent-color: var(--accent);

@@ -18,7 +18,7 @@ main .inlineSettings > label {
 }
 .inlineSettings small,
 .cookieCheck small {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
   margin-top: 5px;
 }
@@ -72,7 +72,7 @@ main .tabs .tools .sampleCookies {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 .compareToolbar,
 .compareInfo {
@@ -94,7 +94,7 @@ main .tabs .tools .sampleCookies {
   flex: 1;
   min-height: 75px;
   font:
-    11.5px/20px Consolas,
+    11px/20px Consolas,
     monospace;
 }
 .diffLines > div {
@@ -141,7 +141,7 @@ body .cookieCheck textarea {
   border-radius: 4px;
   width: 100%;
   font:
-    11.5px/18px Consolas,
+    11px/18px Consolas,
     monospace;
   padding: 7px;
 }
@@ -149,7 +149,7 @@ body .cookieCheck textarea {
   display: grid;
   grid-template-columns: 85px 1fr;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 11px;
   border: 1px solid var(--line);
   padding: 10px;
 }
