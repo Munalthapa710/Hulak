@@ -18,7 +18,7 @@
     "moment": "^2.31.0",
     "mqtt": "^5.18.0",
     "node-fetch": "^2.7.0",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.2.0",
     "openid-client": "^6.9.1",
     "papaparse": "^5.7.2",
     "path-browserify": "^1.0.1",
